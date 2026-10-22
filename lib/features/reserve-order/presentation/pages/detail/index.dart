@@ -467,17 +467,14 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
               order.timeline[i],
               isLast: i == order.timeline.length - 1,
             ),
-          // Sudah SP (topupLockedReason) → tombol tetap tampil tapi DISABLE + alasannya; order
-          // Ditolak/Batal (canTopup false tanpa alasan) → tombol disembunyikan seperti sebelumnya.
-          if (order.canEdit &&
-              (order.canTopup || order.topupLockedReason != null)) ...[
+          if (order.canTopup && order.canEdit) ...[
             const SizedBox(height: 4),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(
-                    color: Color(order.canTopup ? primaryColor : grey7Color),
+                  side: const BorderSide(
+                    color: Color(primaryColor),
                     width: 1.4,
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -485,28 +482,17 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
                     borderRadius: BorderRadius.circular(11),
                   ),
                 ),
-                onPressed: order.canTopup ? () => _openTopup(order) : null,
-                child: Text(
+                onPressed: () => _openTopup(order),
+                child: const Text(
                   '+ Top Up Pembayaran',
                   style: TextStyle(
-                    color: Color(order.canTopup ? primaryColor : grey4Color),
+                    color: Color(primaryColor),
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
               ),
             ),
-            if (!order.canTopup && order.topupLockedReason != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                order.topupLockedReason!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(grey4Color),
-                  fontSize: 11,
-                ),
-              ),
-            ],
           ],
         ],
       ),
