@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:progress_group/core/constants/colors.dart';
+import 'package:progress_group/core/utils/widget/shimmer_loading.dart';
+import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
+import 'package:progress_group/features/auth/presentation/state/auth/auth_bloc.dart';
+import 'package:progress_group/features/auth/presentation/state/auth/auth_state.dart';
 import 'package:progress_group/core/utils/widget/custom_header.dart';
 import 'package:progress_group/features/auth/presentation/state/profile/profile_bloc.dart';
 import 'package:progress_group/features/auth/presentation/state/profile/profile_event.dart';
@@ -14,13 +18,17 @@ import 'package:progress_group/features/contact/presentation/state/activity/acti
 import 'package:progress_group/features/contact/presentation/state/whatsapp_activity/whatsapp_unread_summary_bloc.dart';
 import 'package:progress_group/features/contact/presentation/state/whatsapp_activity/whatsapp_unread_summary_state.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
+import 'package:progress_group/core/utils/route_observer.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/fame_focus.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_state.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
+import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/progress_funnel_card.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/wall_of_fame_card.dart';
-import 'package:share_plus/share_plus.dart';
 
 /// Home = Marketing Feed: ajakan bagikan momen, Progress Kamu, Wall of Fame, lalu aliran feed.
 /// Dashboard lama sekarang ada di menu Report (`/report`).
@@ -31,9 +39,17 @@ class MarketingFeedPage extends StatefulWidget {
   State<MarketingFeedPage> createState() => _MarketingFeedPageState();
 }
 
-class _MarketingFeedPageState extends State<MarketingFeedPage> {
+/// Jarak scroll (px) setelah tombol "kembali ke atas" mulai muncul.
+const double _kShowToTopOffset = 400;
+
+class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
   final _scrollController = ScrollController();
-  bool _menuOpen = false;
+  bool _showToTop = false;
+  // Diset saat form Buat Konten dibuka. Saat kembali (termasuk setelah pindah tab yang memakai pushReplacement),
+  // feed dimuat ulang supaya kiriman yang baru disimpan langsung tampil.
+  bool _refreshOnReturn = false;
+  // Key per kartu Wall of Fame, supaya kartu yang dituju notifikasi bisa dicari dan di-scroll.
+  final _fameKeys = <int, GlobalKey>{};
 
   @override
   void initState() {
@@ -42,10 +58,72 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
     _scrollController.addListener(_onScroll);
     _loadHeaderData();
     context.read<MarketingFeedCubit>().fetch();
+    // Hak akses Wall of Fame untuk tab "Wall of Fame" di Post Baru dan Kiriman Saya.
+    FeedCreateTabs.refreshFameAccess(context);
+    FameFocus.cardId.addListener(_onFameFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onFameFocus());
+  }
+
+  /// Dipanggil saat notifikasi pemenang di-tap: Home sudah terbuka, jadi cukup cari kartunya lalu scroll ke sana.
+  void _onFameFocus() {
+    final id = FameFocus.cardId.value;
+    if (id == null || !mounted) return;
+    _focusFameCard(id, attempt: 0);
+  }
+
+  void _focusFameCard(int id, {required int attempt}) {
+    if (!mounted) return;
+    final key = _fameKeys[id];
+    final ctx = key?.currentContext;
+    if (ctx != null) {
+      FameFocus.cardId.value = null;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+        alignment: 0.1,
+      );
+      return;
+    }
+    // Kartu belum dibangun (ListView membangun item saat terlihat). Lompat perkiraan ke posisinya dulu,
+    // lalu coba lagi di frame berikutnya. Berhenti setelah beberapa kali supaya tidak berputar terus.
+    if (attempt > 8) {
+      FameFocus.cardId.value = null;
+      return;
+    }
+    final state = context.read<MarketingFeedCubit>().state;
+    final index = state.homeOrder.indexWhere((r) => r.type == 'fame' && r.id == id);
+    if (index < 0) {
+      FameFocus.cardId.value = null;
+      return;
+    }
+    if (_scrollController.hasClients) {
+      final target = (index + 1) * 320.0;
+      _scrollController.jumpTo(target.clamp(0.0, _scrollController.position.maxScrollExtent));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusFameCard(id, attempt: attempt + 1));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) {
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    if (!_refreshOnReturn) return;
+    _refreshOnReturn = false;
+    _refresh();
   }
 
   @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
+    FameFocus.cardId.removeListener(_onFameFocus);
     _scrollController.dispose();
     super.dispose();
   }
@@ -56,14 +134,25 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
     if (profileState is! ProfileLoaded && profileState is! ProfileLoading) {
       context.read<ProfileBloc>().add(GetProfileEvent());
     }
-    final isSales = profileState is! ProfileLoaded || profileState.profile.salesPersonId != null;
-    if (isSales && context.read<NotifActivityBloc>().state.status != ActivityStatus.loaded) {
-      context.read<NotifActivityBloc>().add(const FetchActivitiesEvent(isRefresh: true));
+    final isSales =
+        profileState is! ProfileLoaded ||
+        profileState.profile.salesPersonId != null;
+    if (isSales &&
+        context.read<NotifActivityBloc>().state.status !=
+            ActivityStatus.loaded) {
+      context.read<NotifActivityBloc>().add(
+        const FetchActivitiesEvent(isRefresh: true),
+      );
     }
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 300) {
+    final showToTop = _scrollController.position.pixels > _kShowToTopOffset;
+    if (showToTop != _showToTop) {
+      setState(() => _showToTop = showToTop);
+    }
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 300) {
       final state = context.read<MarketingFeedCubit>().state;
       if (state.status == MarketingFeedStatus.loaded) {
         context.read<MarketingFeedCubit>().loadMore();
@@ -73,33 +162,41 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
 
   Future<void> _refresh() => context.read<MarketingFeedCubit>().fetch();
 
-  /// Buka halaman form/draft; feed dimuat ulang begitu kembali dengan hasil.
+
+  /// Buka halaman lewat tombol + atau sidebar; feed dimuat ulang begitu kembali.
+  /// Tidak memakai hasil `true` dari form: pindah tab Buat Konten memakai pushReplacement, jadi hasil
+  /// simpan tidak sampai ke sini. Karena itu feed selalu dimuat ulang saat kembali.
   Future<void> _open(String routeName) async {
-    setState(() => _menuOpen = false);
-    final changed = await context.pushNamed<bool>(routeName);
+    _refreshOnReturn = true;
+    await context.pushNamed<bool>(routeName);
     if (!mounted) return;
-    if (changed == true || routeName == 'marketingFeedDrafts') {
-      await _refresh();
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-      }
+    await _refresh();
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
     }
   }
 
+  /// Sales dan moderator sama-sama langsung ke Buat Konten (Postingan). Tab Polling dan Link hanya tampil
+  /// sesuai permission (lihat FeedCreateTabs).
   void _onFabTap() {
     AnalyticsService.logEvent('marketing_feed_fab');
-    if (!PermissionsHelper.canModerateMarketingFeed) {
-      _open('marketingFeedShare');
-      return;
-    }
-    setState(() => _menuOpen = !_menuOpen);
+    _open('marketingFeedPostForm');
   }
 
   Future<void> _react(FeedPostEntity post, FeedReaction reaction) async {
     AnalyticsService.logEvent('marketing_feed_${reaction.name}');
-    final error = await context.read<MarketingFeedCubit>().react(post.id, reaction);
+    final error = await context.read<MarketingFeedCubit>().react(
+      post.id,
+      reaction,
+    );
     if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
     }
   }
 
@@ -110,10 +207,9 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
     cubit.reloadPost(post.id);
   }
 
-  void _share(FeedPostEntity post) {
+  void _share(FeedPostEntity post, Rect? origin) {
     AnalyticsService.logEvent('marketing_feed_share');
-    final url = post.link?.url;
-    Share.share(url == null ? post.plainText : '${post.plainText}\n$url');
+    FeedShare.sharePost(context, post, origin: origin);
   }
 
   @override
@@ -134,15 +230,13 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
                     child: _buildList(state),
                   ),
                 ),
-                if (_menuOpen)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _menuOpen = false),
-                    ),
-                  ),
-                if (_menuOpen) Positioned(right: 16, bottom: 82, child: _buildComposeMenu()),
                 Positioned(right: 16, bottom: 16, child: _buildFab()),
+                Positioned(
+                  bottom: 16,
+                  left: 0,
+                  right: 0,
+                  child: _buildScrollToTop(),
+                ),
               ],
             ),
           ),
@@ -156,7 +250,9 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
       builder: (context, notifState) {
         return BlocBuilder<WhatsappActivityBloc, WhatsappActivityState>(
           builder: (context, whatsappState) {
-            final hasUnseenNotif = notifState.activities.any((a) => !notifState.seenActivityIds.contains(a.activityId));
+            final hasUnseenNotif = notifState.activities.any(
+              (a) => !notifState.seenActivityIds.contains(a.activityId),
+            );
             final showBadge = hasUnseenNotif || whatsappState.data.isNotEmpty;
             return customHeader(
               context,
@@ -166,12 +262,41 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
                 AnalyticsService.logEvent('marketing_feed_open_menu');
                 Scaffold.of(context).openDrawer();
               },
+              iconLeft2: Icons.search,
+              iconLeft2OnTap: () {
+                AnalyticsService.logEvent('marketing_feed_open_search');
+                context.pushNamed('marketingFeedSearch');
+              },
+              // Kalender Jadwal hanya untuk moderator (permission Modify).
+              extraActions: [
+                if (PermissionsHelper.canViewMarketingCalendar)
+                  IconButton(
+                    tooltip: 'Kalender Jadwal',
+                    icon: const Icon(Icons.calendar_month_outlined, size: 24),
+                    onPressed: () {
+                      AnalyticsService.logEvent('marketing_feed_open_calendar');
+                      _open('marketingFeedCalendar');
+                    },
+                  ),
+              ],
               iconLeft: Icons.notifications_none_rounded,
               showBadgeLeft: showBadge,
               iconLeftOnTap: () {
                 AnalyticsService.logEvent('marketing_feed_open_notifications');
                 context.pushNamed('notif');
               },
+              // Tombol profil hanya untuk user yang punya izin ProfileFeed (default kosong sampai izin dimuat).
+              // BlocBuilder: header dibangun ulang saat izin masuk (PermissionsLoaded).
+              trailing: BlocBuilder<AuthBloc, AuthState>(
+                builder: (context, _) => PermissionsHelper.canProfileMarketingFeed
+                    ? _ProfileAvatarButton(
+                        onTap: () {
+                          AnalyticsService.logEvent('marketing_feed_open_profile');
+                          context.go('/marketing-feed/profile');
+                        },
+                      )
+                    : const SizedBox.shrink(),
+              ),
             );
           },
         );
@@ -179,44 +304,61 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
     );
   }
 
+  Widget _buildPostCard(FeedPostEntity post) {
+    return FeedPostCard(
+      key: ValueKey(post.id),
+      post: post,
+      onReact: (reaction) => _react(post, reaction),
+      onComment: () => _openComments(post),
+      onShare: (origin) => _share(post, origin),
+      onVote: (indexes) {
+        AnalyticsService.logEvent('marketing_feed_vote');
+        return context.read<MarketingFeedCubit>().vote(post.id, indexes);
+      },
+      // Menu titik tiga (Laporkan) untuk semua kiriman tayang, termasuk milik sendiri.
+      // Izin ReportOwn dicek backend (403), bukan di Flutter.
+      canReport: post.status == FeedPostStatus.published,
+    );
+  }
+
+  /// Urutan Home 100% dari server (state.homeOrder). Tidak ada pengurutan ulang di klien.
   Widget _buildList(MarketingFeedState state) {
-    final posts = state.posts;
+    final postById = {
+      for (final p in [...state.pinnedPosts, ...state.posts]) p.id: p,
+    };
+    final fameById = {
+      for (final prog in state.famePrograms)
+        for (final cat in prog.categories)
+          for (final e in cat.entries) e.id: e,
+    };
+
     final children = <Widget>[
-  
+      // Progress Kamu: di paling atas Home (sesuai prototype), di atas kiriman dan Wall of Fame.
       ProgressFunnelCard(
         funnel: state.funnel,
-        onOpenReport: () {
-          AnalyticsService.logEvent('marketing_feed_open_report');
-          context.go('/report');
-        },
+        onOpenReport: () => context.pushNamed('report'),
       ),
-      WallOfFameCard(levels: state.wallOfFame),
-      const Padding(
-        padding: EdgeInsets.only(top: 4),
-        child: Text('Feed Terbaru', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      ),
-      if (posts.isEmpty) _buildFeedStatus(state),
-      for (final post in posts)
-        FeedPostCard(
-          key: ValueKey(post.id),
-          post: post,
-          onReact: (reaction) => _react(post, reaction),
-          onComment: () => _openComments(post),
-          onShare: () => _share(post),
-          onVote: (indexes) {
-            AnalyticsService.logEvent('marketing_feed_vote');
-            return context.read<MarketingFeedCubit>().vote(post.id, indexes);
-          },
-        ),
-      if (state.hasMore && posts.isNotEmpty)
+      if (state.homeOrder.isEmpty) _buildFeedStatus(state),
+      for (final ref in state.homeOrder)
+        if (ref.type == 'post' && postById[ref.id] != null)
+          _buildPostCard(postById[ref.id]!)
+        else if (ref.type == 'fame' && fameById[ref.id] != null)
+          FameEntryTile(
+            key: _fameKeys.putIfAbsent(ref.id, () => GlobalKey()),
+            entry: fameById[ref.id]!,
+          ),
+      if (state.hasMore && state.posts.isNotEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
           child: Center(
-            child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
           ),
         ),
     ];
-
     return ListView.separated(
       controller: _scrollController,
       // Wajib supaya tarik-refresh tetap jalan walau isinya belum bisa di-scroll.
@@ -251,13 +393,65 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
         ),
       );
     }
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 24),
-      child: Center(child: CircularProgressIndicator()),
+    // Daftar Feed sudah punya padding 16 di sekelilingnya, jadi shimmer tidak menambah padding lagi.
+    return buildPostFeedShimmer(padding: EdgeInsets.zero);
+  }
+
+  /// Tombol di tengah bawah; muncul setelah scroll cukup jauh, tap = kembali ke atas.
+  Widget _buildScrollToTop() {
+    return Center(
+      child: IgnorePointer(
+        ignoring: !_showToTop,
+        child: AnimatedOpacity(
+          opacity: _showToTop ? 1 : 0,
+          duration: const Duration(milliseconds: 200),
+          child: AnimatedSlide(
+            offset: _showToTop ? Offset.zero : const Offset(0, 0.5),
+            duration: const Duration(milliseconds: 200),
+            child: Material(
+              color: const Color(primaryColor),
+              elevation: 4,
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () {
+                  AnalyticsService.logEvent('marketing_feed_scroll_to_top');
+                  _scrollController.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOut,
+                  );
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.arrow_upward_rounded,
+                        size: 18,
+                        color: Color(whiteColor),
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Ke atas',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(whiteColor),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
-  
   Widget _buildFab() {
     return SizedBox(
       width: 56,
@@ -267,61 +461,58 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> {
         onPressed: _onFabTap,
         backgroundColor: const Color(primaryColor),
         shape: const CircleBorder(),
-        child: AnimatedRotation(
-          turns: _menuOpen ? 0.125 : 0,
-          duration: const Duration(milliseconds: 200),
-          child: const Icon(Icons.add, size: 28, color: Color(whiteColor)),
-        ),
+        child: const Icon(Icons.add, size: 28, color: Color(whiteColor)),
       ),
     );
   }
+}
 
-  Widget _buildComposeMenu() {
-    return Material(
-      color: const Color(whiteColor),
-      elevation: 8,
-      shadowColor: const Color(blue2Color).withValues(alpha: 0.3),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: IntrinsicWidth(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _menuItem(Icons.photo_camera_outlined, 'Bagikan Momen', 'Sales', 'marketingFeedShare'),
-              _menuItem(Icons.article_outlined, 'Post Baru', 'Moderator', 'marketingFeedPostForm'),
-              _menuItem(Icons.poll_outlined, 'Poll Baru', 'Moderator', 'marketingFeedPollForm'),
-              _menuItem(Icons.drafts_outlined, 'Draft & Terjadwal', 'Moderator', 'marketingFeedDrafts'),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+/// Avatar profil pengguna di header (foto, atau inisial nama kalau belum ada foto).
+class _ProfileAvatarButton extends StatelessWidget {
+  final VoidCallback onTap;
 
-  Widget _menuItem(IconData icon, String title, String role, String routeName) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: () {
-        AnalyticsService.logEvent('marketing_feed_menu_$routeName');
-        _open(routeName);
-      },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-        child: Row(
-          children: [
-            Icon(icon, color: const Color(primaryColor)),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
-                Text(role, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(grey5Color))),
-              ],
+  const _ProfileAvatarButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ProfileBloc, ProfileState>(
+      builder: (context, state) {
+        final profile = state is ProfileLoaded ? state.profile : null;
+        final photoUrl = profile?.photoUrl;
+        Widget fallback() => profile == null
+            ? _fallbackIcon()
+            : FeedAvatar(name: profile.fullName, size: 32);
+        return SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: photoUrl != null && photoUrl.isNotEmpty
+                  ? ClipOval(
+                      child: Image.network(
+                        photoUrl,
+                        width: 32,
+                        height: 32,
+                        fit: BoxFit.cover,
+                        headers: AuthTokenCache.getAuthHeadersFor(photoUrl),
+                        loadingBuilder: (_, child, progress) =>
+                            progress == null ? child : fallback(),
+                        errorBuilder: (_, __, ___) => fallback(),
+                      ),
+                    )
+                  : fallback(),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
+
+  Widget _fallbackIcon() => const Icon(
+    Icons.account_circle_outlined,
+    size: 32,
+    color: Color(grey2Color),
+  );
 }

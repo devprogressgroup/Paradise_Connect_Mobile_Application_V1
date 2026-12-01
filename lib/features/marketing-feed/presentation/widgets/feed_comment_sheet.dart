@@ -17,14 +17,59 @@ Future<void> showFeedCommentSheet(BuildContext context, FeedPostEntity post) {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => FeedCommentSheet(post: post),
+    builder: (_) => FeedCommentSheet(
+      targetId: post.id,
+      fameCard: false,
+      allowComment: post.settings.allowComment,
+      allowReply: post.settings.allowReply,
+      commentCount: post.commentCount,
+    ),
+  );
+}
+
+/// Buka sheet komentar kartu Wall of Fame (like & komentar seperti kiriman biasa).
+/// [onCountChanged] dipanggil dengan jumlah komentar terbaru setiap kali user mengirim komentar.
+Future<void> showFameCommentSheet(
+  BuildContext context, {
+  required int cardId,
+  required int commentCount,
+  ValueChanged<int>? onCountChanged,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => FeedCommentSheet(
+      targetId: cardId,
+      fameCard: true,
+      allowComment: true,
+      allowReply: true,
+      commentCount: commentCount,
+      onCountChanged: onCountChanged,
+    ),
   );
 }
 
 class FeedCommentSheet extends StatefulWidget {
-  final FeedPostEntity post;
+  /// Id kiriman, atau id kartu Wall of Fame kalau [fameCard].
+  final int targetId;
+  final bool fameCard;
+  final bool allowComment;
+  final bool allowReply;
 
-  const FeedCommentSheet({super.key, required this.post});
+  /// Jumlah komentar dari data target (dipakai sebelum halaman komentar termuat).
+  final int commentCount;
+  final ValueChanged<int>? onCountChanged;
+
+  const FeedCommentSheet({
+    super.key,
+    required this.targetId,
+    required this.fameCard,
+    required this.allowComment,
+    required this.allowReply,
+    required this.commentCount,
+    this.onCountChanged,
+  });
 
   @override
   State<FeedCommentSheet> createState() => _FeedCommentSheetState();
@@ -36,16 +81,39 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
   final _scrollController = ScrollController();
   FeedCommentEntity? _replyTo;
 
-  bool get _allowReply => widget.post.settings.allowReply;
+  bool get _allowReply => widget.allowReply;
 
   @override
   void initState() {
     super.initState();
-    context.read<FeedCommentsCubit>().load(widget.post.id);
+    _scrollController.addListener(_onScroll);
+    _cubit = context.read<FeedCommentsCubit>();
+    _cubit.load(widget.targetId, fameCard: widget.fameCard);
+    // Komentar baru muncul selama sheet terbuka.
+    _cubit.startLive();
+  }
+
+  late final FeedCommentsCubit _cubit;
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 200) {
+      context.read<FeedCommentsCubit>().loadMore();
+    }
+  }
+
+  Future<void> _toggleLike(int commentId) async {
+    final error = await context.read<FeedCommentsCubit>().toggleLike(commentId);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   @override
   void dispose() {
+    _cubit.stopLive();
     _controller.dispose();
     _focus.dispose();
     _scrollController.dispose();
@@ -56,12 +124,20 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
     final parentId = _replyTo?.id;
-    final error = await context.read<FeedCommentsCubit>().send(text, parentId: parentId);
+    final error = await context.read<FeedCommentsCubit>().send(
+      text,
+      parentId: parentId,
+    );
     if (!mounted) return;
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
+    widget.onCountChanged?.call(
+      context.read<FeedCommentsCubit>().state.totalCount,
+    );
     _controller.clear();
     setState(() => _replyTo = null);
     if (parentId == null) {
@@ -113,9 +189,13 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                       Expanded(
                         child: Text(
                           state.status == FeedCommentsStatus.loaded
-                              ? 'Komentar (${state.totalCount})'
+                              // Balasan halaman berikutnya belum termuat, jadi pakai angka dari post.
+                              ? 'Komentar (${state.hasMore ? widget.commentCount : state.totalCount})'
                               : 'Komentar',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       IconButton(
@@ -130,15 +210,25 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                   Container(
                     width: double.infinity,
                     color: const Color(roNoticeInfoBgColor),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     child: const Row(
                       children: [
-                        Icon(Icons.info, size: 16, color: Color(roNoticeInfoTextColor)),
+                        Icon(
+                          Icons.info,
+                          size: 16,
+                          color: Color(roNoticeInfoTextColor),
+                        ),
                         SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             'Balasan komentar dinonaktifkan moderator untuk post ini.',
-                            style: TextStyle(fontSize: 12, color: Color(roNoticeInfoTextColor)),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(roNoticeInfoTextColor),
+                            ),
                           ),
                         ),
                       ],
@@ -146,7 +236,19 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                   ),
                 Expanded(child: _buildList(state)),
                 if (_replyTo != null) _buildReplyingBar(),
-                _buildInput(state),
+                if (widget.allowComment)
+                  _buildInput(state)
+                else
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    color: const Color(grey11Color),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Komentar dinonaktifkan untuk post ini.',
+                      style: TextStyle(fontSize: 12, color: Color(grey2Color)),
+                    ),
+                  ),
               ],
             );
           },
@@ -156,7 +258,8 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
   }
 
   Widget _buildList(FeedCommentsState state) {
-    if (state.status == FeedCommentsStatus.loading || state.status == FeedCommentsStatus.initial) {
+    if (state.status == FeedCommentsStatus.loading ||
+        state.status == FeedCommentsStatus.initial) {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.status == FeedCommentsStatus.error) {
@@ -170,7 +273,10 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
               style: const TextStyle(fontSize: 12, color: Color(grey4Color)),
             ),
             TextButton(
-              onPressed: () => context.read<FeedCommentsCubit>().load(widget.post.id),
+              onPressed: () => context.read<FeedCommentsCubit>().load(
+                widget.targetId,
+                fameCard: widget.fameCard,
+              ),
               child: const Text('Coba lagi'),
             ),
           ],
@@ -189,9 +295,20 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
     return ListView.separated(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      itemCount: state.comments.length,
+      itemCount: state.comments.length + (state.hasMore ? 1 : 0),
       separatorBuilder: (_, __) => const SizedBox(height: 14),
-      itemBuilder: (_, i) => _buildComment(state.comments[i], isReply: false),
+      itemBuilder: (_, i) {
+        if (i >= state.comments.length) {
+          return const Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
+        return _buildComment(state.comments[i], isReply: false);
+      },
     );
   }
 
@@ -202,7 +319,13 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FeedAvatar(name: author.name, photoUrl: author.photoUrl, isModerator: author.isModerator, size: 30),
+          FeedAvatar(
+            name: author.name,
+            initials: author.initials,
+            photoUrl: author.photoUrl,
+            isModerator: author.isModerator,
+            size: 30,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -210,9 +333,14 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
               children: [
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: Color(author.isModerator ? blueShade50Color : grey11Color),
+                    color: Color(
+                      author.isModerator ? blueShade50Color : grey11Color,
+                    ),
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(4),
                       topRight: Radius.circular(14),
@@ -223,9 +351,47 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(author.name, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              author.name,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (author.isOfficial) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(primaryColor),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'Resmi',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(whiteColor),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 2),
-                      Text(comment.text, style: const TextStyle(fontSize: 13, height: 1.45)),
+                      Text(
+                        comment.text,
+                        style: const TextStyle(fontSize: 13, height: 1.45),
+                      ),
                     ],
                   ),
                 ),
@@ -233,15 +399,20 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                   padding: const EdgeInsets.only(left: 4, top: 4),
                   child: Row(
                     children: [
-                      Text(DateHelper.timeAgo(comment.createdAt), style: _metaStyle),
+                      Text(
+                        DateHelper.timeAgo(comment.createdAt),
+                        style: _metaStyle,
+                      ),
                       const SizedBox(width: 14),
                       GestureDetector(
-                        onTap: () => context.read<FeedCommentsCubit>().toggleLike(comment.id),
+                        onTap: () => _toggleLike(comment.id),
                         child: Text(
                           '${comment.isLiked ? 'Disukai' : 'Suka'}${comment.likeCount > 0 ? ' · ${comment.likeCount}' : ''}',
                           style: _metaStyle.copyWith(
                             fontWeight: FontWeight.w800,
-                            color: comment.isLiked ? const Color(redAccentColor) : null,
+                            color: comment.isLiked
+                                ? const Color(redAccentColor)
+                                : null,
                           ),
                         ),
                       ),
@@ -249,7 +420,12 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                         const SizedBox(width: 14),
                         GestureDetector(
                           onTap: () => _startReply(comment),
-                          child: Text('Balas', style: _metaStyle.copyWith(fontWeight: FontWeight.w800)),
+                          child: Text(
+                            'Balas',
+                            style: _metaStyle.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
                       ],
                     ],
@@ -260,10 +436,15 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                     margin: const EdgeInsets.only(top: 2),
                     padding: const EdgeInsets.only(left: 10),
                     decoration: const BoxDecoration(
-                      border: Border(left: BorderSide(color: Color(grey10Color), width: 2)),
+                      border: Border(
+                        left: BorderSide(color: Color(grey10Color), width: 2),
+                      ),
                     ),
                     child: Column(
-                      children: [for (final r in comment.replies) _buildComment(r, isReply: true)],
+                      children: [
+                        for (final r in comment.replies)
+                          _buildComment(r, isReply: true),
+                      ],
                     ),
                   ),
               ],
@@ -274,7 +455,11 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
     );
   }
 
-  static const _metaStyle = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(grey2Color));
+  static const _metaStyle = TextStyle(
+    fontSize: 11.5,
+    fontWeight: FontWeight.w600,
+    color: Color(grey2Color),
+  );
 
   Widget _buildReplyingBar() {
     return Container(
@@ -288,7 +473,10 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                 style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
                 children: [
                   const TextSpan(text: 'Membalas '),
-                  TextSpan(text: _replyTo!.author.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  TextSpan(
+                    text: _replyTo!.author.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
             ),
@@ -308,11 +496,15 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
     final myName = profile is ProfileLoaded ? profile.profile.fullName : 'Kamu';
     final myPhoto = profile is ProfileLoaded ? profile.profile.photoUrl : null;
     final firstName = myName.trim().split(RegExp(r'\s+')).first;
-    final loaded = state.status == FeedCommentsStatus.loaded;
+    final loaded =
+        state.status == FeedCommentsStatus.loaded ||
+        state.status == FeedCommentsStatus.loadingMore;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(grey10Color)))),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Color(grey10Color))),
+      ),
       child: SafeArea(
         top: false,
         child: Row(
@@ -324,14 +516,30 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                 controller: _controller,
                 focusNode: _focus,
                 enabled: loaded,
+                maxLength: 1000,
+                buildCounter:
+                    (
+                      _, {
+                      required currentLength,
+                      required isFocused,
+                      maxLength,
+                    }) => null,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
                 style: const TextStyle(fontSize: 13),
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: _replyTo != null ? 'Balas ${_replyTo!.author.name}…' : 'Tulis komentar sebagai $firstName…',
-                  hintStyle: const TextStyle(fontSize: 13, color: Color(grey4Color)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  hintText: _replyTo != null
+                      ? 'Balas ${_replyTo!.author.name}…'
+                      : 'Tulis komentar sebagai $firstName…',
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: Color(grey4Color),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(99),
                     borderSide: const BorderSide(color: Color(greyShade300)),
@@ -360,9 +568,16 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                   child: state.isSending
                       ? const Padding(
                           padding: EdgeInsets.all(10),
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(whiteColor)),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(whiteColor),
+                          ),
                         )
-                      : const Icon(Icons.send, size: 18, color: Color(whiteColor)),
+                      : const Icon(
+                          Icons.send,
+                          size: 18,
+                          color: Color(whiteColor),
+                        ),
                 ),
               ),
             ),
