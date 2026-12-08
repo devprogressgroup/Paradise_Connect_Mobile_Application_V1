@@ -653,6 +653,7 @@ class _ContactDetailPageState extends State<ContactDetailPage>
     }
     if (!reserveStatuses.any((s) => s.statusProspectId == contact.statusProspectId)) {
       final names = reserveStatuses.map((s) => s.statusProspectName).join(', ');
+      print('Contact ${contact.contactId} statusProspectId=${contact.statusProspectId} tidak termasuk dalam daftar status prospek reserve: $names');
       showSnackbar(
         context,
         'Contact belum bisa Reserve Order. Status prospek minimal harus salah satu dari: $names.',

@@ -888,6 +888,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     _visitActivityDone = false;
     _contactUpdateDone = false;
 
+
     if (isVisitStatus) {
       final visitImages = await _compressVisitImages();
       if (!mounted) return;
@@ -1706,7 +1707,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
                     ? _submitVisit(context)
                     : _submitUpdateStatus(context);
               },
-              widget.args.buttonLabel ?? 'Save',
+              isLoading ? 'Menyimpan...' : (widget.args.buttonLabel ?? 'Save'),
             );
           },
         );
