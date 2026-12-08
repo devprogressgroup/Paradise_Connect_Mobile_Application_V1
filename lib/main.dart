@@ -89,19 +89,24 @@ import 'package:progress_group/features/reserve-order/domain/repositories/reserv
 import 'package:progress_group/features/reserve-order/domain/usecases/create_reserve_order_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/delete_reserve_order_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/edit_reserve_order_usecase.dart';
-import 'package:progress_group/features/reserve-order/domain/usecases/update_reserve_order_questionnaire_usecase.dart';
+import 'package:progress_group/features/reserve-order/domain/usecases/change_reserve_order_unit_usecase.dart';
+import 'package:progress_group/features/reserve-order/domain/usecases/resubmit_reserve_order_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_cara_bayar_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_payment_types_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_reserve_order_detail_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_reserve_order_list_usecase.dart';
+import 'package:progress_group/features/reserve-order/domain/usecases/get_reserve_order_filter_sales_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_reserve_statuses_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_select_unit_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/get_work_category_usecase.dart';
+import 'package:progress_group/features/reserve-order/domain/usecases/get_customer_options_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/send_reserve_order_message_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/topup_reserve_order_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/update_reserve_order_customer_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/ocr_ktp_usecase.dart';
 import 'package:progress_group/features/reserve-order/domain/usecases/check_ktp_usecase.dart';
+import 'package:progress_group/features/reserve-order/domain/usecases/get_property_virtual_account_usecase.dart';
+import 'package:progress_group/features/reserve-order/presentation/state/virtual_account/reserve_virtual_account_cubit.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/cara_bayar/cara_bayar_bloc.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/create_reserve_order/create_reserve_order_cubit.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/payment_type/payment_type_bloc.dart';
@@ -110,6 +115,7 @@ import 'package:progress_group/features/reserve-order/presentation/state/reserve
 import 'package:progress_group/features/reserve-order/presentation/state/reserve_status/reserve_status_bloc.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/select_unit/select_unit_bloc.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/work_category/work_category_bloc.dart';
+import 'package:progress_group/features/reserve-order/presentation/state/customer_options/customer_options_bloc.dart';
 import 'package:progress_group/features/contact/presentation/state/attachment/attachment_cubit.dart';
 import 'package:progress_group/features/contact/presentation/state/info_source/info_source_bloc.dart';
 import 'package:progress_group/features/contact/presentation/state/sales_hierarchy/sales_hierarchy_service.dart';
@@ -500,18 +506,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final getReserveStatusesUseCase = GetReserveStatusesUseCase(reserveOrderRepository,);
     final getCaraBayarUseCase = GetCaraBayarUseCase(reserveOrderRepository);
     final getWorkCategoryUseCase = GetWorkCategoryUseCase(reserveOrderRepository,);
+    final getCustomerOptionsUseCase = GetCustomerOptionsUseCase(reserveOrderRepository);
     final getSelectUnitUseCase = GetSelectUnitUseCase(reserveOrderRepository);
     final getPaymentTypesUseCase = GetPaymentTypesUseCase(reserveOrderRepository,);
     final createReserveOrderUseCase = CreateReserveOrderUseCase(reserveOrderRepository);
     final ocrKtpUseCase = OcrKtpUseCase(reserveOrderRepository);
     final checkKtpUseCase = CheckKtpUseCase(reserveOrderRepository);
+    final getPropertyVirtualAccountUseCase = GetPropertyVirtualAccountUseCase(reserveOrderRepository);
     final getReserveOrderListUseCase = GetReserveOrderListUseCase(reserveOrderRepository,);
+    final getReserveOrderFilterSalesUseCase = GetReserveOrderFilterSalesUseCase(reserveOrderRepository);
     final getReserveOrderDetailUseCase = GetReserveOrderDetailUseCase(reserveOrderRepository,);
     final updateReserveOrderCustomerUseCase = UpdateReserveOrderCustomerUseCase(reserveOrderRepository,);
     final topupReserveOrderUseCase = TopupReserveOrderUseCase(reserveOrderRepository);
     final sendReserveOrderMessageUseCase = SendReserveOrderMessageUseCase(reserveOrderRepository,);
     final editReserveOrderUseCase = EditReserveOrderUseCase(reserveOrderRepository);
-    final updateReserveOrderQuestionnaireUseCase = UpdateReserveOrderQuestionnaireUseCase(reserveOrderRepository);
+    final changeReserveOrderUnitUseCase = ChangeReserveOrderUnitUseCase(reserveOrderRepository);
+    final resubmitReserveOrderUseCase = ResubmitReserveOrderUseCase(reserveOrderRepository);
     final deleteReserveOrderUseCase = DeleteReserveOrderUseCase(reserveOrderRepository);
 
     final siteplanRemoteDataSource = SiteplanRemoteDataSourceImpl(dioClient.dio,);
@@ -746,6 +756,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 ),
               ),
               BlocProvider(
+                create: (_) => CustomerOptionsBloc(
+                  getCustomerOptionsUseCase: getCustomerOptionsUseCase,
+                ),
+              ),
+              BlocProvider(
                 create: (_) =>
                     SelectUnitBloc(getSelectUnitUseCase: getSelectUnitUseCase),
               ),
@@ -758,22 +773,28 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 create: (_) =>
                     CreateReserveOrderCubit(createReserveOrderUseCase, ocrKtpUseCase, checkKtpUseCase),
               ),
+              // VA unit (GET /property/virtual-account) — dipakai juga detail unit Site Plan.
+              RepositoryProvider.value(value: getPropertyVirtualAccountUseCase),
+              BlocProvider(
+                create: (_) => ReserveVirtualAccountCubit(
+                  getPropertyVirtualAccountUseCase: getPropertyVirtualAccountUseCase,
+                ),
+              ),
               BlocProvider(
                 create: (_) => ReserveOrderListCubit(
                   getReserveOrderListUseCase: getReserveOrderListUseCase,
+                  getReserveOrderFilterSalesUseCase: getReserveOrderFilterSalesUseCase,
                 ),
               ),
               BlocProvider(
                 create: (_) => ReserveOrderDetailCubit(
                   getReserveOrderDetailUseCase: getReserveOrderDetailUseCase,
-                  updateReserveOrderCustomerUseCase:
-                      updateReserveOrderCustomerUseCase,
+                  updateReserveOrderCustomerUseCase:updateReserveOrderCustomerUseCase,
                   topupReserveOrderUseCase: topupReserveOrderUseCase,
-                  sendReserveOrderMessageUseCase:
-                      sendReserveOrderMessageUseCase,
+                  sendReserveOrderMessageUseCase:sendReserveOrderMessageUseCase,
                   editReserveOrderUseCase: editReserveOrderUseCase,
-                  updateReserveOrderQuestionnaireUseCase:
-                      updateReserveOrderQuestionnaireUseCase,
+                  changeReserveOrderUnitUseCase: changeReserveOrderUnitUseCase,
+                  resubmitReserveOrderUseCase: resubmitReserveOrderUseCase,
                   deleteReserveOrderUseCase: deleteReserveOrderUseCase,
                   deleteAttachmentUseCase: deleteAttachmentUseCase,
                 ),
@@ -784,8 +805,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   getSalesExecutivesUseCase: getSalesExecutivesUseCase,
                   getSalesSupervisorsUseCase: getSalesSupervisorsUseCase,
                   getSalesManagersUseCase: getSalesManagersUseCase,
-                  getSalesGeneralManagersUseCase:
-                      getSalesGeneralManagersUseCase,
+                  getSalesGeneralManagersUseCase: getSalesGeneralManagersUseCase,
                   getSalesTeamsPaginatedUseCase: getSalesTeamsPaginatedUseCase,
                   getSalesChannelDetailsUseCase: getSalesChannelDetailsUseCase,
                 ),

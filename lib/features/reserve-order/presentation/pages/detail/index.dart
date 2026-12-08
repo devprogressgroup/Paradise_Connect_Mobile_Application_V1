@@ -20,19 +20,29 @@ import 'package:progress_group/features/reserve-order/data/models/reserve_order_
 import 'package:progress_group/features/reserve-order/data/models/reserve_order_detail.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/reserve_order_detail_entity.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/reserve_order_questionnaire_entity.dart';
+import 'package:progress_group/features/reserve-order/presentation/state/customer_options/customer_options_bloc.dart';
+import 'package:progress_group/features/reserve-order/presentation/state/customer_options/customer_options_event.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/reserve_order_detail/reserve_order_detail_cubit.dart';
 import 'package:progress_group/features/reserve-order/presentation/state/reserve_order_detail/reserve_order_detail_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../create/reserve_order_navigation.dart';
 import '../edit-customer/index.dart';
-import '../questionnaire/index.dart';
 import '../top-up/index.dart';
 
 class ReserveOrderDetailPage extends StatefulWidget {
   final int reserveOrderId;
 
   const ReserveOrderDetailPage({super.key, required this.reserveOrderId});
+
+  /// reserve_order_id halaman Detail yang sedang terbuka, urut stack (terakhir = paling atas).
+  static final List<int> _openIds = [];
+
+  /// Detail RO [reserveOrderId] sedang jadi Detail teratas — push notification cukup refresh
+  /// [ReserveOrderDetailCubit] (yang dipakai bersama semua halaman Detail), bukan buka halaman baru.
+  static bool isShowing(int reserveOrderId) =>
+      _openIds.isNotEmpty && _openIds.last == reserveOrderId;
 
   @override
   State<ReserveOrderDetailPage> createState() => _ReserveOrderDetailPageState();
@@ -67,14 +77,20 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
   @override
   void initState() {
     super.initState();
+    ReserveOrderDetailPage._openIds.add(widget.reserveOrderId);
     _tabController = TabController(length: 4, vsync: this)
       ..addListener(_onTabChanged);
     _loadSeenMessageCount();
     _refresh();
+    context.read<CustomerOptionsBloc>().add(const FetchCustomerOptionsEvent());
   }
 
   @override
   void dispose() {
+    final openIndex = ReserveOrderDetailPage._openIds.lastIndexOf(
+      widget.reserveOrderId,
+    );
+    if (openIndex >= 0) ReserveOrderDetailPage._openIds.removeAt(openIndex);
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _messageController.dispose();
@@ -247,9 +263,7 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
           ],
         ),
       ),
-      bottomNavigationBar: order.rejected && order.canEdit
-          ? _buildResubmitFooter(order)
-          : null,
+      bottomNavigationBar: order.canResubmit ? _buildResubmitFooter() : null,
     );
   }
 
@@ -364,7 +378,9 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
 
   
 
-  Widget _buildResubmitFooter(ReserveOrderDetail order) {
+  /// Order Ditolak (`can_resubmit`) → "Pengajuan Ulang": wizard Create Reserve Order mode pengajuan
+  /// ulang ([_openResubmit]) — customer, unit, dokumen & TTS diubah lalu dikirim sekali.
+  Widget _buildResubmitFooter() {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
       decoration: const BoxDecoration(
@@ -383,9 +399,9 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
                 borderRadius: BorderRadius.circular(11),
               ),
             ),
-            onPressed: () => _openEditCustomer(order),
+            onPressed: _openResubmit,
             child: const Text(
-              'Perbaiki Data Customer',
+              'Pengajuan Ulang',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,
@@ -787,39 +803,94 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
 
   Widget _buildCustomerTab(ReserveOrderDetail order) {
     final raw = order.customer.raw;
+    // Label dropdown (nama Wilayah Area, rentang Penghasilan, …) dari GET /reserve-order/customer-options.
+    final options = context.watch<CustomerOptionsBloc>().state.options;
+    // Sudah SP → field KTP & pekerjaan terkunci (gembok, tap = tampilkan alasannya), sama seperti Cara Bayar.
+    String? ktpLockOf(String key) =>
+        order.ktpLockedReason != null &&
+            kKtpLockedCustomerFields.contains(key)
+        ? order.ktpLockedReason
+        : null;
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       child: Column(
         children: [
           for (final section in reserveCustomerFieldSections)
             CustomDropdownGroupContact(
-              hint: section.title,
+              hint: section.titleFor(raw),
               child: Column(
                 children: [
-                  for (var i = 0; i < section.fields.length; i++)
-                    _customerRow(
-                      section.fields[i].label,
-                      displayValueFor(section.fields[i], raw),
-                      onTap: order.canEdit
-                          ? () => _openEditCustomer(
-                              order,
-                              highlightKey: section.fields[i].key,
-                            )
-                          : null,
-                      showDivider: i != section.fields.length - 1,
-                    ),
+                  for (var i = 0; i < section.fields.length; i++) ...[
+                    if (section.fields[i].key == 'cara_bayar_name' &&
+                        order.caraBayarLockedReason != null)
+                      // Sudah SP → Cara Pembayaran dikunci (gembok); tap = tampilkan alasannya.
+                      _customerRow(
+                        section.fields[i].label,
+                        displayValueFor(section.fields[i], raw, options: options),
+                        onTap: () =>
+                            showSnackbar(context, order.caraBayarLockedReason!, isError: true),
+                        locked: true,
+                        // Selalu ada divider: di bawahnya menyusul baris "Cara Bayar Realisasi".
+                        showDivider: true,
+                      )
+                    else
+                      _customerRow(
+                        section.fields[i].label,
+                        displayValueFor(section.fields[i], raw, options: options),
+                        onTap: ktpLockOf(section.fields[i].key) != null
+                            ? () => showSnackbar(
+                                context,
+                                ktpLockOf(section.fields[i].key)!,
+                                isError: true,
+                              )
+                            : order.canEdit
+                            ? () => _openEditCustomer(
+                                order,
+                                highlightKey: section.fields[i].key,
+                              )
+                            : null,
+                        locked: ktpLockOf(section.fields[i].key) != null,
+                        showDivider: section.fields[i].key == 'cara_bayar_name' ||
+                            i != section.fields.length - 1,
+                      ),
+                    // Cara Bayar Realisasi — hanya tampil (diisi dari web/backend), tidak bisa
+                    // diedit dari app. Sengaja TIDAK ada di reserveCustomerFieldSections supaya
+                    // tidak muncul sebagai isian di form Edit Data Pembeli.
+                    if (section.fields[i].key == 'cara_bayar_name')
+                      _customerRow(
+                        'Cara Bayar Realisasi',
+                        raw['cara_bayar_realisasi']?.toString().trim(),
+                        showTrailing: false,
+                        showDivider: i != section.fields.length - 1,
+                      ),
+                  ],
                 ],
               ),
             ),
           if (order.questionnaire case final questionnaire?)
             _questionnaireSection(order, questionnaire),
+          // Sales Channel (= Sumber Informasi Dynamics) — dari reserve order, tidak diedit di sini.
+          CustomDropdownGroupContact(
+            hint: reserveSalesChannelSection.title,
+            child: Column(
+              children: [
+                for (final (i, field) in reserveSalesChannelSection.fields.indexed)
+                  _customerRow(
+                    field.label,
+                    displayValueFor(field, raw),
+                    showDivider:
+                        i != reserveSalesChannelSection.fields.length - 1,
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
   /// Section "Kuesioner" — 1 baris per pertanyaan yg tampil (ringkasan jawaban dari server), tap
-  /// membuka form kuesioner ([ReserveOrderQuestionnairePage]).
+  /// membuka "Edit Data Customer" di grup Kuesioner (data customer & kuesioner 1 halaman, 1x Save).
   Widget _questionnaireSection(
     ReserveOrderDetail order,
     ReserveQuestionnaireEntity questionnaire,
@@ -836,7 +907,11 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
               questions[i].text ?? questions[i].title,
               questions[i].answer,
               onTap: order.canEdit
-                  ? () => _openQuestionnaire(order, questionnaire)
+                  ? () => _openEditCustomer(
+                      order,
+                      highlightKey:
+                          EditCustomerReserveOrderPage.questionnaireKey,
+                    )
                   : null,
               showDivider: i != questions.length - 1,
             ),
@@ -845,25 +920,15 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
     );
   }
 
-  Future<void> _openQuestionnaire(
-    ReserveOrderDetail order,
-    ReserveQuestionnaireEntity questionnaire,
-  ) async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ReserveOrderQuestionnairePage(
-          reserveOrderId: order.reserveOrderId,
-          questionnaire: questionnaire,
-        ),
-      ),
-    );
-  }
-
+  /// [locked] = field terkunci (mis. Cara Pembayaran setelah SP) → ikon gembok, bukan '›'.
+  /// [showTrailing] = false → tanpa ikon '›'/gembok (baris hanya-tampil, mis. Cara Bayar Realisasi).
   Widget _customerRow(
     String label,
     String? value, {
     VoidCallback? onTap,
     bool showDivider = true,
+    bool locked = false,
+    bool showTrailing = true,
   }) {
     return InkWell(
       onTap: onTap,
@@ -900,14 +965,19 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
                 ],
               ),
             ),
-            const Text(
-              '›',
-              style: TextStyle(
-                fontSize: 18,
-                color: Color(grey4Color),
-                fontWeight: FontWeight.w700,
+            if (!showTrailing)
+              const SizedBox.shrink()
+            else if (locked)
+              const Icon(Icons.lock_outline, size: 16, color: Color(grey4Color))
+            else
+              const Text(
+                '›',
+                style: TextStyle(
+                  fontSize: 18,
+                  color: Color(grey4Color),
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -2264,6 +2334,18 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
         ],
       ),
     );
+  }
+
+  /// Wizard Create Reserve Order mode "Pengajuan Ulang", diisi dari detail order ini. Sukses →
+  /// detail di [ReserveOrderDetailCubit] sudah diganti `data` response; wizard balik `message` server.
+  Future<void> _openResubmit() async {
+    final detail = context.read<ReserveOrderDetailCubit>().state.detail;
+    if (detail == null || detail.reserveOrderId != widget.reserveOrderId) {
+      return;
+    }
+    final message = await navigateToResubmitReserveOrder(context, detail);
+    if (!mounted || message == null) return;
+    showSnackbar(context, message);
   }
 
   void _openTopup(ReserveOrderDetail order) {

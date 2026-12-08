@@ -6,11 +6,16 @@ import 'package:progress_group/features/reserve-order/data/datasources/reserve_o
 import 'package:progress_group/features/reserve-order/domain/entities/cara_bayar_entity.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/create_reserve_order_params.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/create_reserve_order_result_entity.dart';
+import 'package:progress_group/features/reserve-order/domain/entities/customer_options_entity.dart';
+import 'package:progress_group/features/reserve-order/domain/entities/change_reserve_order_unit_params.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/edit_reserve_order_params.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/payment_type_entity.dart';
+import 'package:progress_group/features/reserve-order/domain/entities/property_virtual_account_entity.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/reserve_order_detail_entity.dart';
+import 'package:progress_group/features/reserve-order/domain/entities/reserve_order_filter_sales_entity.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/reserve_order_list_item_entity.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/reserve_status_entity.dart';
+import 'package:progress_group/features/reserve-order/domain/entities/resubmit_reserve_order_params.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/select_unit_entity.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/topup_reserve_order_params.dart';
 import 'package:progress_group/features/reserve-order/domain/entities/update_reserve_order_customer_params.dart';
@@ -45,6 +50,16 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
   Future<Either<String, List<String>>> getWorkCategory() async {
     try {
       final result = await remoteDataSource.getWorkCategory();
+      return Right(result);
+    } catch (e) {
+      return Left(cleanErrorMessage(e));
+    }
+  }
+
+  @override
+  Future<Either<String, CustomerOptionsEntity>> getCustomerOptions() async {
+    try {
+      final result = await remoteDataSource.getCustomerOptions();
       return Right(result);
     } catch (e) {
       return Left(cleanErrorMessage(e));
@@ -90,6 +105,16 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
   }
 
   @override
+  Future<Either<String, ReserveOrderFilterSalesEntity>> getFilterSales() async {
+    try {
+      final result = await remoteDataSource.getFilterSales();
+      return Right(result);
+    } catch (e) {
+      return Left(cleanErrorMessage(e));
+    }
+  }
+
+  @override
   Future<Either<String, ReserveOrderListResultEntity>> getReserveOrderList({
     String? search,
     List<int>? statusReserveIds,
@@ -104,6 +129,9 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
     List<int>? generalManagerIds,
     List<int>? salesTeamIds,
     String? project,
+    List<int>? milestoneIds,
+    List<int>? approvalIds,
+    bool uniqueCustomer = false,
     int page = 1,
     int perPage = 15,
   }) async {
@@ -122,6 +150,9 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
         generalManagerIds: generalManagerIds,
         salesTeamIds: salesTeamIds,
         project: project,
+        milestoneIds: milestoneIds,
+        approvalIds: approvalIds,
+        uniqueCustomer: uniqueCustomer,
         page: page,
         perPage: perPage,
       );
@@ -146,7 +177,8 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
   }
 
   @override
-  Future<Either<String, ReserveOrderDetailEntity>> updateReserveOrderCustomer(
+  Future<Either<ReserveOrderCustomerFailure, ReserveOrderDetailEntity>>
+  updateReserveOrderCustomer(
     int reserveOrderId,
     UpdateReserveOrderCustomerParams params,
   ) async {
@@ -156,8 +188,16 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
         params,
       );
       return Right(result);
+    } on ReserveOrderCustomerUpdateException catch (e) {
+      return Left(
+        ReserveOrderCustomerFailure(
+          e.message,
+          errorCode: e.errorCode,
+          lockedFields: e.lockedFields,
+        ),
+      );
     } catch (e) {
-      return Left(cleanErrorMessage(e));
+      return Left(ReserveOrderCustomerFailure(cleanErrorMessage(e)));
     }
   }
 
@@ -218,16 +258,33 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
   }
 
   @override
-  Future<Either<String, ReserveOrderDetailEntity>> updateQuestionnaire(
+  Future<Either<String, ReserveOrderDetailEntity>> changeReserveOrderUnit(
     int reserveOrderId,
-    Map<String, String?> answers,
+    ChangeReserveOrderUnitParams params,
   ) async {
     try {
-      final result = await remoteDataSource.updateQuestionnaire(
+      final result = await remoteDataSource.changeReserveOrderUnit(
         reserveOrderId,
-        answers,
+        params,
       );
       return Right(result);
+    } catch (e) {
+      return Left(cleanErrorMessage(e));
+    }
+  }
+
+  @override
+  Future<Either<String, ({ReserveOrderDetailEntity detail, String? message})>>
+  resubmitReserveOrder(
+    int reserveOrderId,
+    ResubmitReserveOrderParams params,
+  ) async {
+    try {
+      final result = await remoteDataSource.resubmitReserveOrder(
+        reserveOrderId,
+        params,
+      );
+      return Right((detail: result.detail, message: result.message));
     } catch (e) {
       return Left(cleanErrorMessage(e));
     }
@@ -270,6 +327,27 @@ class ReserveOrderRepositoryImpl implements ReserveOrderRepository {
       return Right(result);
     } catch (e) {
       return Left(cleanErrorMessage(e));
+    }
+  }
+
+  @override
+  Future<Either<VirtualAccountFailure, PropertyVirtualAccountEntity>>
+  getPropertyVirtualAccount({
+    required int townshipId,
+    required int companyId,
+    required int propertyId,
+  }) async {
+    try {
+      final result = await remoteDataSource.getPropertyVirtualAccount(
+        townshipId: townshipId,
+        companyId: companyId,
+        propertyId: propertyId,
+      );
+      return Right(result);
+    } on VirtualAccountException catch (e) {
+      return Left(VirtualAccountFailure(e.message, errorCode: e.errorCode));
+    } catch (e) {
+      return Left(VirtualAccountFailure(cleanErrorMessage(e)));
     }
   }
 }

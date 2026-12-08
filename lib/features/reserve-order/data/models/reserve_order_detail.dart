@@ -105,8 +105,14 @@ class ReserveOrderDetail {
   final String? productName;
   final String? projectName;
   final String? townshipName;
+
+  /// `township_id` project unit — Ganti Unit dikunci di project ini.
+  final int? townshipId;
   final int? price;
   final bool canTopup;
+
+  /// Ganti Unit boleh — selama belum di-approve Kasir (`can_change_unit`).
+  final bool canChangeUnit;
 
   /// Terisi kalau order sudah SP / Akad → tombol top up tampil disable + alasan ini.
   final String? topupLockedReason;
@@ -114,6 +120,13 @@ class ReserveOrderDetail {
   /// Terisi kalau order sudah Akad/PPJB → semua edit dikunci (banner di header + aksi disembunyikan).
   final String? editLockedReason;
   bool get editLocked => editLockedReason != null;
+
+  /// Terisi kalau order sudah SP → HANYA Cara Pembayaran yang dikunci (data pembeli lain tetap
+  /// bisa diedit).
+  final String? caraBayarLockedReason;
+
+  /// Terisi kalau order sudah SP → field KTP & pekerjaan (kKtpLockedCustomerFields) terkunci.
+  final String? ktpLockedReason;
 
   /// Terisi kalau salah satu RO customer ini sudah Akad → dokumen customer (`locked`) tidak bisa
   /// diganti/dihapus; tambah dokumen tetap boleh.
@@ -129,6 +142,9 @@ class ReserveOrderDetail {
   final String? rejectStage;
   final String? rejectReason;
   final bool rejectFixIsCustomerData;
+
+  /// Tombol "Pengajuan Ulang" tampil — `can_resubmit`, fallback `rejected && canEdit` (backend lama).
+  final bool canResubmit;
   final List<ReserveOrderTimelineStep> timeline;
   ReserveOrderCustomerData customer;
 
@@ -169,10 +185,14 @@ class ReserveOrderDetail {
     this.productName,
     this.projectName,
     this.townshipName,
+    this.townshipId,
     this.price,
     required this.canTopup,
+    this.canChangeUnit = false,
     this.topupLockedReason,
     this.editLockedReason,
+    this.caraBayarLockedReason,
+    this.ktpLockedReason,
     this.docLockedReason,
     this.deleteLockedReason,
     this.canEdit = true,
@@ -181,6 +201,7 @@ class ReserveOrderDetail {
     this.rejectStage,
     this.rejectReason,
     this.rejectFixIsCustomerData = false,
+    this.canResubmit = false,
     required this.timeline,
     required this.customer,
     this.questionnaire,
@@ -196,10 +217,9 @@ class ReserveOrderDetail {
     this.caraBayarName,
   });
 
-  /// Backend cuma expose satu `is_rejected` gabungan (SA ATAU Kasir) tanpa membedakan sumbernya,
-  /// dan cuma `update` (Perbaiki Data Customer) yang mereset flag penolakan di kedua sisi — jadi
-  /// untuk kasus Ditolak apa pun, "Perbaiki Data Customer" adalah satu-satunya aksi yang benar2
-  /// mengeluarkan order dari status Ditolak.
+  /// `is_rejected` gabungan (SA ATAU Kasir; sumbernya di `reject_source`). Order Ditolak keluar dari
+  /// status itu lewat tombol "Pengajuan Ulang" — wizard Create mode pengajuan ulang, sekali kirim ke
+  /// `POST /reserve-order/resubmit/{id}`.
   factory ReserveOrderDetail.fromEntity(ReserveOrderDetailEntity e) {
     final initials = e.customerName.trim().isEmpty
         ? '-'
@@ -246,9 +266,13 @@ class ReserveOrderDetail {
       productName: e.productName,
       projectName: e.unitSub,
       townshipName: e.townshipName,
+      townshipId: e.townshipId,
       canTopup: e.canTopup,
+      canChangeUnit: e.canChangeUnit,
       topupLockedReason: e.topupLockedReason,
       editLockedReason: e.editLockedReason,
+      caraBayarLockedReason: e.caraBayarLockedReason,
+      ktpLockedReason: e.ktpLockedReason,
       docLockedReason: e.docLockedReason,
       deleteLockedReason: e.deleteLockedReason,
       canEdit: e.canEdit,
@@ -257,6 +281,7 @@ class ReserveOrderDetail {
       rejectStage: e.rejectStage,
       rejectReason: e.rejectReason,
       rejectFixIsCustomerData: e.isRejected,
+      canResubmit: e.canResubmit ?? (e.isRejected && e.canEdit),
       timeline: e.timeline
           .map(
             (s) => ReserveOrderTimelineStep(
