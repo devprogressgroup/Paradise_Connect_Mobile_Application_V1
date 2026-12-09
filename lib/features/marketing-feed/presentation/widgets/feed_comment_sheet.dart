@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/utils/helpers/date_helper.dart';
+import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
 import 'package:progress_group/features/auth/presentation/state/profile/profile_bloc.dart';
 import 'package:progress_group/features/auth/presentation/state/profile/profile_state.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
@@ -9,6 +10,7 @@ import 'package:progress_group/features/marketing-feed/domain/entities/feed_post
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_comments/feed_comments_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_comments/feed_comments_state.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
 
 /// Buka sheet komentar sebuah post. Future selesai saat sheet ditutup.
@@ -83,6 +85,14 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
 
   bool get _allowReply => widget.allowReply;
 
+  /// Moderator (izin ApproveReject) boleh menyembunyikan dan menghapus komentar kiriman maupun Wall of Fame,
+  /// dan hanya dia yang melihat komentar tersembunyi.
+  bool get _canModerateComments => PermissionsHelper.canApproveMarketingFeed;
+
+  /// Komentar tersembunyi dibuang untuk non-moderator.
+  List<FeedCommentEntity> _visible(List<FeedCommentEntity> list) =>
+      _canModerateComments ? list : list.where((c) => !c.isHidden).toList();
+
   @override
   void initState() {
     super.initState();
@@ -104,6 +114,39 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
 
   Future<void> _toggleLike(int commentId) async {
     final error = await context.read<FeedCommentsCubit>().toggleLike(commentId);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  Future<void> _moderate(FeedCommentEntity comment, String action, {bool isFame = false}) async {
+    if (action == 'del') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Hapus komentar?'),
+          content: const Text('Komentar yang dihapus tidak bisa dikembalikan.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    final error = await context.read<FeedCommentsCubit>().moderateComment(
+      comment.id,
+      action,
+      isFame: isFame,
+    );
     if (error != null && mounted) {
       ScaffoldMessenger.of(
         context,
@@ -258,6 +301,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
   }
 
   Widget _buildList(FeedCommentsState state) {
+    final comments = _visible(state.comments);
     if (state.status == FeedCommentsStatus.loading ||
         state.status == FeedCommentsStatus.initial) {
       return const Center(child: CircularProgressIndicator());
@@ -283,7 +327,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
         ),
       );
     }
-    if (state.comments.isEmpty) {
+    if (comments.isEmpty) {
       return const SingleChildScrollView(
         child: FeedEmptyState(
           icon: Icons.chat_bubble_outline,
@@ -295,10 +339,10 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
     return ListView.separated(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      itemCount: state.comments.length + (state.hasMore ? 1 : 0),
+      itemCount: comments.length + (state.hasMore ? 1 : 0),
       separatorBuilder: (_, __) => const SizedBox(height: 14),
       itemBuilder: (_, i) {
-        if (i >= state.comments.length) {
+        if (i >= comments.length) {
           return const Center(
             child: SizedBox(
               width: 20,
@@ -307,7 +351,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
             ),
           );
         }
-        return _buildComment(state.comments[i], isReply: false);
+        return _buildComment(comments[i], isReply: false);
       },
     );
   }
@@ -403,6 +447,20 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                         DateHelper.timeAgo(comment.createdAt),
                         style: _metaStyle,
                       ),
+                      if (comment.isHidden) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            comment.hiddenByName == null
+                                ? 'Disembunyikan'
+                                : 'Disembunyikan oleh ${comment.hiddenByName}',
+                            style: _metaStyle.copyWith(
+                              color: const Color(redAccentColor),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                       const SizedBox(width: 14),
                       GestureDetector(
                         onTap: () => _toggleLike(comment.id),
@@ -428,10 +486,33 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                           ),
                         ),
                       ],
+                      if (_canModerateComments) ...[
+                        const SizedBox(width: 4),
+                        feedActionMenu([
+                          FeedCardAction(
+                            label: comment.isHidden ? 'Tampilkan' : 'Sembunyikan',
+                            icon: comment.isHidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            color: const Color(primaryColor),
+                            onPressed: () => _moderate(
+                              comment,
+                              comment.isHidden ? 'unhide' : 'hide',
+                              isFame: widget.fameCard,
+                            ),
+                          ),
+                          FeedCardAction(
+                            label: 'Hapus',
+                            icon: Icons.delete_outline_rounded,
+                            color: const Color(redAccentColor),
+                            onPressed: () => _moderate(comment, 'del', isFame: widget.fameCard,),
+                          ),
+                        ]),
+                      ],
                     ],
                   ),
                 ),
-                if (!isReply && comment.replies.isNotEmpty)
+                if (!isReply && _visible(comment.replies).isNotEmpty)
                   Container(
                     margin: const EdgeInsets.only(top: 2),
                     padding: const EdgeInsets.only(left: 10),
@@ -442,7 +523,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                     ),
                     child: Column(
                       children: [
-                        for (final r in comment.replies)
+                        for (final r in _visible(comment.replies))
                           _buildComment(r, isReply: true),
                       ],
                     ),

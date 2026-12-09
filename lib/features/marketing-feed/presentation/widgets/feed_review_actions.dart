@@ -4,6 +4,9 @@ import 'package:progress_group/features/marketing-feed/presentation/state/feed_l
 /// Aksi per kiriman untuk daftar Feeds. Tiap fungsi menampilkan SnackBar hasilnya.
 /// Tombol yang muncul ditentukan di layar (izin dan status), fungsi ini hanya menjalankan aksinya.
 
+/// Aksi moderator per kiriman ('unpub' / 'del'). Balikan: pesan error atau null.
+typedef FeedModerateFn = Future<String?> Function(int postId, String action);
+
 void _show(BuildContext context, String message) {
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
@@ -57,13 +60,13 @@ Future<void> rejectFeed(BuildContext context, FeedListCubit cubit, int postId) a
   _show(context, error ?? 'Kiriman ditolak');
 }
 
-Future<void> unpublishFeed(BuildContext context, FeedListCubit cubit, int postId) async {
-  final error = await cubit.moderate(postId, 'unpub');
+Future<void> unpublishFeed(BuildContext context, FeedModerateFn moderate, int postId) async {
+  final error = await moderate(postId, 'unpub');
   if (!context.mounted) return;
   _show(context, error ?? 'Kiriman diturunkan tayang dan kembali ke draf');
 }
 
-Future<void> deleteFeed(BuildContext context, FeedListCubit cubit, int postId) async {
+Future<void> deleteFeed(BuildContext context, FeedModerateFn moderate, int postId) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -82,7 +85,7 @@ Future<void> deleteFeed(BuildContext context, FeedListCubit cubit, int postId) a
     ),
   );
   if (ok != true || !context.mounted) return;
-  final error = await cubit.moderate(postId, 'del');
+  final error = await moderate(postId, 'del');
   if (!context.mounted) return;
   _show(context, error ?? 'Kiriman dihapus');
 }

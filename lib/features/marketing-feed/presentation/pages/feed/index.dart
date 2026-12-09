@@ -20,12 +20,16 @@ import 'package:progress_group/features/contact/presentation/state/whatsapp_acti
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/core/utils/route_observer.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/fame_focus.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_report/feed_report_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_state.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_report_button.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_review_actions.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
 import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/progress_funnel_card.dart';
@@ -305,6 +309,25 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
   }
 
   Widget _buildPostCard(FeedPostEntity post) {
+    final canModerate =
+        post.status == FeedPostStatus.published &&
+        (PermissionsHelper.canDeleteMarketingFeed || PermissionsHelper.canApproveMarketingFeed);
+    if (!canModerate) {
+      // Menu titik tiga (Laporkan) untuk semua kiriman tayang, termasuk milik sendiri.
+      // Izin ReportOwn dicek backend (403), bukan di Flutter.
+      return _postCard(post, canReport: post.status == FeedPostStatus.published);
+    }
+    // Moderator: Laporkan, Hapus, dan Unpublish digabung di satu menu titik tiga.
+    return BlocBuilder<FeedReportCubit, FeedReportState>(
+      builder: (context, reports) => _postCard(post, menu: _moderationMenu(context, post, reports)),
+    );
+  }
+
+  FeedPostCard _postCard(
+    FeedPostEntity post, {
+    bool canReport = false,
+    List<FeedCardAction>? menu,
+  }) {
     return FeedPostCard(
       key: ValueKey(post.id),
       post: post,
@@ -315,10 +338,41 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
         AnalyticsService.logEvent('marketing_feed_vote');
         return context.read<MarketingFeedCubit>().vote(post.id, indexes);
       },
-      // Menu titik tiga (Laporkan) untuk semua kiriman tayang, termasuk milik sendiri.
-      // Izin ReportOwn dicek backend (403), bukan di Flutter.
-      canReport: post.status == FeedPostStatus.published,
+      canReport: canReport,
+      menu: menu,
     );
+  }
+
+  /// Menu moderator untuk kiriman tayang: Laporkan (atau Sudah dilaporkan), Hapus, dan Unpublish sesuai izin.
+  List<FeedCardAction> _moderationMenu(
+    BuildContext context,
+    FeedPostEntity post,
+    FeedReportState reports,
+  ) {
+    final cubit = context.read<MarketingFeedCubit>();
+    final reported = post.reportedByMe || reports.reportedIds.contains(post.id);
+    return [
+      FeedCardAction(
+        label: reported ? 'Sudah dilaporkan' : 'Laporkan',
+        icon: reported ? Icons.check : Icons.flag_outlined,
+        color: const Color(grey2Color),
+        onPressed: reported ? null : () => showReportPostDialog(context, post),
+      ),
+      if (PermissionsHelper.canDeleteMarketingFeed)
+        FeedCardAction(
+          label: 'Hapus',
+          icon: Icons.delete_outline_rounded,
+          color: const Color(redAccentColor),
+          onPressed: () => deleteFeed(context, cubit.moderate, post.id),
+        ),
+      if (PermissionsHelper.canApproveMarketingFeed)
+        FeedCardAction(
+          label: 'Unpublish',
+          icon: Icons.visibility_off_outlined,
+          color: const Color(primaryColor),
+          onPressed: () => unpublishFeed(context, cubit.moderate, post.id),
+        ),
+    ];
   }
 
   /// Urutan Home 100% dari server (state.homeOrder). Tidak ada pengurutan ulang di klien.
@@ -359,6 +413,8 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
           ),
         ),
     ];
+
+
     return ListView.separated(
       controller: _scrollController,
       // Wajib supaya tarik-refresh tetap jalan walau isinya belum bisa di-scroll.

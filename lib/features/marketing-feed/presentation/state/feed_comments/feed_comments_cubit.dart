@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dartz/dartz.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:progress_group/core/utils/helpers/app_time.dart';
 import 'package:progress_group/features/marketing-feed/data/datasources/marketing_feed_remote_datasource.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/repositories/marketing_feed_repository.dart';
@@ -237,4 +238,39 @@ class FeedCommentsCubit extends Cubit<FeedCommentsState> {
       },
     );
   }
+
+  /// Aksi moderator untuk komentar atau balasan kiriman maupun Wall of Fame: 'hide', 'unhide', atau 'del'.
+  /// Balikan: pesan error, atau null kalau sukses.
+  Future<String?> moderateComment(int commentId, String action, {bool isFame = false}) async {
+    final postId = state.postId;
+    if (postId == null) return null;
+
+    final result =  isFame ? await repository.moderatorCommentFameAction(commentId, action) : await repository.moderatorCommentAction(commentId, action);
+    if (state.postId != postId) return null;
+    return result.fold<String?>((message) => message, (_) {
+      if (action == 'del') {
+        emit(state.copyWith(comments: _withoutComment(state.comments, commentId)));
+        return null;
+      }
+      final hide = action == 'hide';
+      FeedCommentEntity apply(FeedCommentEntity c) => c.id == commentId
+          ? (hide
+                ? c.copyWith(isHidden: true, hiddenAt: AppTime.now())
+                : c.copyWith(isHidden: false, clearHidden: true))
+          : c.copyWith(replies: c.replies.map(apply).toList());
+      emit(state.copyWith(comments: state.comments.map(apply).toList()));
+      return null;
+    });
+  }
+
+
+  /// Buang komentar [commentId] dari daftar, termasuk kalau itu balasan. Balasan milik komentar yang dihapus ikut hilang.
+  List<FeedCommentEntity> _withoutComment(
+    List<FeedCommentEntity> list,
+    int commentId,
+  ) => [
+    for (final c in list)
+      if (c.id != commentId)
+        c.copyWith(replies: _withoutComment(c.replies, commentId)),
+  ];
 }

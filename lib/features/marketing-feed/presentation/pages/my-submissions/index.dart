@@ -560,13 +560,16 @@ class _FeedMySubmissionsPageState extends State<FeedMySubmissionsPage> {
         kind: 'post',
         actions: reportActions,
         busy: busy,
-        onDelete: () => deleteFeed(context, cubit, post.id),
-        onUnpublish: () => unpublishFeed(context, cubit, post.id),
+        onDelete: () => deleteFeed(context, cubit.moderate, post.id),
+        onUnpublish: () => unpublishFeed(context, cubit.moderate, post.id),
       );
     }
     if (post.status == FeedPostStatus.draft) {
       return _draftActions(context, cubit, post, busy);
     }
+
+    print('postActions: status=${post.status}, canApprove=$canApprove, busy=$busy');
+    print(PermissionsHelper.canDeleteMarketingFeed);
     return [
       if (canApprove && post.status == FeedPostStatus.review) ...[
         FeedCardAction(
@@ -594,14 +597,14 @@ class _FeedMySubmissionsPageState extends State<FeedMySubmissionsPage> {
           label: 'Hapus',
           icon: Icons.delete_outline_rounded,
           color: const Color(redAccentColor),
-          onPressed: busy ? null : () => deleteFeed(context, cubit, post.id),
+          onPressed: busy ? null : () => deleteFeed(context, cubit.moderate, post.id),
         ),
       if (post.status == FeedPostStatus.published && canApprove)
         FeedCardAction(
           label: 'Unpublish',
           icon: Icons.visibility_off_outlined,
           color: const Color(primaryColor),
-          onPressed: busy ? null : () => unpublishFeed(context, cubit, post.id),
+          onPressed: busy ? null : () => unpublishFeed(context, cubit.moderate, post.id),
         ),
     ];
   }
@@ -626,7 +629,7 @@ class _FeedMySubmissionsPageState extends State<FeedMySubmissionsPage> {
             label: 'Hapus',
             icon: Icons.delete_outline_rounded,
             color: const Color(redAccentColor),
-            onPressed: busy ? null : () => deleteFeed(context, cubit, post.id),
+            onPressed: busy ? null : () => deleteFeed(context, cubit.moderate, post.id),
           ),
         FeedCardAction(
           label: 'Ubah',

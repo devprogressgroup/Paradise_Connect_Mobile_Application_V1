@@ -13,6 +13,11 @@ class FeedCommentEntity extends Equatable {
   final bool isMine;
   final List<FeedCommentEntity> replies;
 
+  /// Disembunyikan moderator (kolom is_hidden). Hanya moderator yang melihatnya di sheet komentar.
+  final bool isHidden;
+  final String? hiddenByName;
+  final DateTime? hiddenAt;
+
   const FeedCommentEntity({
     required this.id,
     this.parentId,
@@ -23,13 +28,21 @@ class FeedCommentEntity extends Equatable {
     this.isLiked = false,
     this.isMine = false,
     this.replies = const [],
+    this.isHidden = false,
+    this.hiddenByName,
+    this.hiddenAt,
   });
 
+  /// [clearHidden] = hapus data sembunyi (dipakai saat unhide), karena null di [hiddenAt] tidak bisa lewat ?? biasa.
   FeedCommentEntity copyWith({
     int? likeCount,
     bool? isLiked,
     bool? isMine,
     List<FeedCommentEntity>? replies,
+    bool? isHidden,
+    String? hiddenByName,
+    DateTime? hiddenAt,
+    bool clearHidden = false,
   }) {
     return FeedCommentEntity(
       id: id,
@@ -41,6 +54,9 @@ class FeedCommentEntity extends Equatable {
       isLiked: isLiked ?? this.isLiked,
       isMine: isMine ?? this.isMine,
       replies: replies ?? this.replies,
+      isHidden: isHidden ?? this.isHidden,
+      hiddenByName: clearHidden ? null : (hiddenByName ?? this.hiddenByName),
+      hiddenAt: clearHidden ? null : (hiddenAt ?? this.hiddenAt),
     );
   }
 
@@ -55,6 +71,9 @@ class FeedCommentEntity extends Equatable {
     isLiked,
     isMine,
     replies,
+    isHidden,
+    hiddenByName,
+    hiddenAt,
   ];
 }
 

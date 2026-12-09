@@ -215,6 +215,24 @@ class MarketingFeedCubit extends Cubit<MarketingFeedState> {
     return result.fold((message) => message, (_) => null);
   }
 
+  /// Aksi moderator dari Home: 'del' = hapus, 'unpub' = turunkan tayang. Kiriman yang berhasil
+  /// langsung dibuang dari daftar. Balikan: pesan error atau null.
+  Future<String?> moderate(int postId, String action) async {
+    final result = await repository.moderatorAction(postId, action);
+    return result.fold(
+      (message) => message,
+      (_) {
+        emit(
+          state.copyWith(
+            pinnedPosts: state.pinnedPosts.where((p) => p.id != postId).toList(),
+            posts: state.posts.where((p) => p.id != postId).toList(),
+          ),
+        );
+        return null;
+      },
+    );
+  }
+
   /// Kirim jawaban poll dan kembalikan poll terbaru dari server; salinan di feed ikut diperbarui.
   Future<Either<String, FeedPollEntity>> submitVote(
     int postId,

@@ -158,6 +158,14 @@ abstract class MarketingFeedRemoteDataSource {
 
   /// Moderator — POST /api/marketing-feed/moderator/posts/{id}/action {action: now|unsched|unpub|del}.
   Future<void> moderatorAction(int postId, String action);
+  
+/// Moderator — POST /api/marketing-feed/moderator/comments/{id}/action {action: hide|unhide|del}.
+  /// Berlaku untuk komentar utama dan balasan (keduanya baris di tabel komentar).
+  Future<void> moderatorCommentAction(int commentId, String action);
+
+  /// Moderator — POST /api/marketing-feed/moderator/comments-feed/{id}/action {action: hide|unhide|del}.
+  /// Berlaku untuk komentar utama dan balasan (keduanya baris di tabel komentar feed).
+  Future<void> moderatorCommentFameAction(int commentId, String action);
 
   /// Lapor kiriman — POST /api/marketing-feed/{id}/report {reason, note}.
   Future<void> reportPost(int postId, String reason, String? note);
@@ -1263,6 +1271,36 @@ class MarketingFeedRemoteDataSourceImpl
       throw parseMarketingFeedException(body, 'Gagal memproses konten.');
     } catch (e) {
       throw parseMarketingFeedException(e, 'Gagal memproses konten.');
+    }
+  }
+
+  @override
+  Future<void> moderatorCommentAction(int commentId, String action) async {
+    try {
+      final response = await dio.post(
+        '/marketing-feed/moderator/comments/$commentId/action',
+        data: {'action': action},
+      );
+      final body = response.data;
+      if (body is Map && body['status'] == true) return;
+      throw parseMarketingFeedException(body, 'Gagal memproses komentar.');
+    } catch (e) {
+      throw parseMarketingFeedException(e, 'Gagal memproses komentar.');
+    }
+  }
+
+  @override
+  Future<void> moderatorCommentFameAction(int commentId, String action) async {
+    try {
+      final response = await dio.post(
+        '/marketing-feed/moderator/fame-comments/$commentId/action',
+        data: {'action': action},
+      );
+      final body = response.data;
+      if (body is Map && body['status'] == true) return;
+      throw parseMarketingFeedException(body, 'Gagal memproses komentar.');
+    } catch (e) {
+      throw parseMarketingFeedException(e, 'Gagal memproses komentar.');
     }
   }
 

@@ -281,6 +281,14 @@ class MarketingFeedRepositoryImpl implements MarketingFeedRepository {
       _guard(() => remoteDataSource.moderatorAction(postId, action));
 
   @override
+  Future<Either<String, void>> moderatorCommentAction(int commentId, String action) =>
+      _guard(() => remoteDataSource.moderatorCommentAction(commentId, action));
+
+  @override
+  Future<Either<String, void>> moderatorCommentFameAction(int commentId, String action) =>
+      _guard(() => remoteDataSource.moderatorCommentAction(commentId, action));
+
+  @override
   Future<Either<String, void>> reportPost(int postId, String reason, String? note) =>
       _guard(() => remoteDataSource.reportPost(postId, reason, note));
 

@@ -14,6 +14,9 @@ class FeedCommentModel extends FeedCommentEntity {
     super.isLiked,
     super.isMine,
     super.replies,
+    super.isHidden,
+    super.hiddenByName,
+    super.hiddenAt,
   });
 
   factory FeedCommentModel.fromJson(Map<String, dynamic> json) {
@@ -37,6 +40,10 @@ class FeedCommentModel extends FeedCommentEntity {
       isLiked: isLiked,
       isMine: json['is_mine'] == true,
       replies: replies,
+      // is_hidden bisa datang sebagai bool atau 0/1 dari tabel.
+      isHidden: json['is_hidden'] == true || json['is_hidden'] == 1,
+      hiddenByName: (json['hidden_by'] as Map<String, dynamic>?)?['name'] as String?,
+      hiddenAt: DateHelper.parseServerTime(json['hidden_at'] as String?),
     );
   }
 
@@ -64,6 +71,9 @@ class FeedCommentModel extends FeedCommentEntity {
     'like_count': likeCount,
     'liked_by_me': isLiked,
     'is_mine': isMine,
+    'is_hidden': isHidden,
+    'hidden_by': hiddenByName == null ? null : {'name': hiddenByName},
+    'hidden_at': hiddenAt?.toIso8601String(),
     'replies': replies.map((e) => (e as FeedCommentModel).toJson()).toList(),
   };
 }

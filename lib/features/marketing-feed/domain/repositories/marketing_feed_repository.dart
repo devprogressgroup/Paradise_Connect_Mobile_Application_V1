@@ -124,6 +124,12 @@ abstract class MarketingFeedRepository {
   );
   Future<Either<String, void>> moderatorAction(int postId, String action);
 
+  /// Sembunyikan ('hide') atau tampilkan lagi ('unhide') komentar atau balasan.
+  Future<Either<String, void>> moderatorCommentAction(int commentId, String action);
+
+  /// Sembunyikan ('hide') atau tampilkan lagi ('unhide') komentar atau balasan fame.
+  Future<Either<String, void>> moderatorCommentFameAction(int commentId, String action);
+
   /// Lapor kiriman (alasan + catatan opsional).
   Future<Either<String, void>> reportPost(int postId, String reason, String? note);
 
