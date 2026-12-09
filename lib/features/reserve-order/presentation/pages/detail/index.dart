@@ -481,8 +481,8 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
           // Sudah SP / Akad (topupLockedReason) → tombol tetap tampil tapi DISABLE + alasannya (Akad:
           // canEdit false, tetap tampil lewat editLocked); order Ditolak/Batal (canTopup false tanpa
           // alasan) → tombol disembunyikan seperti sebelumnya.
-          if ((order.canEdit || order.editLocked) &&
-              (order.canTopup || order.topupLockedReason != null)) ...[
+          if ((order.canEdit || order.canTopup ) &&
+              !order.editLocked && order.topupLockedReason == null) ...[
             const SizedBox(height: 4),
             SizedBox(
               width: double.infinity,
@@ -1283,7 +1283,7 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
 
     return InkWell(
       borderRadius: BorderRadius.circular(8),
-      onTap: () => _openDocFileMenu(order, docName, file, number),
+      onTap: () => !order.editLocked ? _openDocFileMenu(order, docName, file, number) : null,
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.only(top: 8),
@@ -1305,7 +1305,7 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
                           width: 34,
                           height: 34,
                           fit: BoxFit.cover,
-                          onTap: () => _viewDocument(url),
+                          onTap: () => !order.editLocked ? _viewDocument(url) : null,
                           errorWidget: _docIconBox(icon),
                         ),
                       ),
@@ -1575,7 +1575,7 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
                   ),
           ),
         ),
-        if (order.canEdit) _buildMessageInput(order),
+        if (order.canEdit && !order.editLocked) _buildMessageInput(order),
       ],
     );
   }
