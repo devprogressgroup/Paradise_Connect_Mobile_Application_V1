@@ -209,6 +209,10 @@ class FeedPostEntity extends Equatable {
   final int commentCount;
   final FeedCommentEntity? latestComment;
   final String? rejectReason;
+  /// Keputusan review terakhir ('approve' | 'schedule' | 'reject'), siapa yang memutuskan dan kapan.
+  final String? reviewDecision;
+  final String? reviewedBy;
+  final DateTime? reviewedAt;
   final bool isPinned;
 
   /// Sematan di profil sales (maks. 3). Hanya untuk kiriman sendiri.
@@ -243,6 +247,9 @@ class FeedPostEntity extends Equatable {
     this.commentCount = 0,
     this.latestComment,
     this.rejectReason,
+    this.reviewDecision,
+    this.reviewedBy,
+    this.reviewedAt,
     this.isPinned = false,
     this.profilePinned = false,
     this.isMine = false,
@@ -291,6 +298,9 @@ class FeedPostEntity extends Equatable {
       commentCount: commentCount ?? this.commentCount,
       latestComment: latestComment ?? this.latestComment,
       rejectReason: rejectReason,
+      reviewDecision: reviewDecision,
+      reviewedBy: reviewedBy,
+      reviewedAt: reviewedAt,
       isPinned: isPinned ?? this.isPinned,
       profilePinned: profilePinned ?? this.profilePinned,
       isMine: isMine,
@@ -323,6 +333,9 @@ class FeedPostEntity extends Equatable {
     commentCount,
     latestComment,
     rejectReason,
+    reviewDecision,
+    reviewedBy,
+    reviewedAt,
     isPinned,
     profilePinned,
     isMine,

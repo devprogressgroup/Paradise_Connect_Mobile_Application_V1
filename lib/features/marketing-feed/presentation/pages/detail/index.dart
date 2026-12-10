@@ -10,6 +10,7 @@ import 'package:progress_group/core/utils/widget/custom_header.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_drafts/feed_drafts_cubit.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_list/feed_list_cubit.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
@@ -17,6 +18,7 @@ import 'package:progress_group/features/marketing-feed/presentation/feed_share.d
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_review_actions.dart';
 
 /// Kartu daftar Feeds dipetakan ke bentuk kartu Home (gelap) yang dipakai [FameEntryTile].
 /// Like dan komentar tidak ada di data daftar, jadi kartu ini ditampilkan tanpa baris aksi.
@@ -84,6 +86,8 @@ class FeedPostDetailPage extends StatefulWidget {
 class _FeedPostDetailPageState extends State<FeedPostDetailPage> {
   FeedPostEntity? _post;
   bool _isLoading = true;
+  bool _reviewBusy = false;
+  bool _fameBusy = false;
   String? _errorMessage;
 
   @override
@@ -303,6 +307,338 @@ class _FeedPostDetailPageState extends State<FeedPostDetailPage> {
     await _loadPost();
   }
 
+  /// Keputusan approver dari kartu review. Setelah berhasil, data kiriman dimuat ulang
+  /// supaya status dan kartu aksi ikut berubah.
+  Future<String?> _decideReview(
+    int postId,
+    String decision, {
+    String? reason,
+    String? publishAt,
+  }) async {
+    setState(() => _reviewBusy = true);
+    final error = await context.read<MarketingFeedCubit>().decide(
+      postId,
+      decision,
+      reason: reason,
+      publishAt: publishAt,
+    );
+    if (!mounted) return error;
+    setState(() => _reviewBusy = false);
+    if (error == null) await _loadPost();
+    return error;
+  }
+
+  /// Alasan penolakan hanya ditampilkan jika reject_reason terisi dan decision = rejected.
+  bool _hasRejectReason(FeedPostEntity post) =>
+      post.reviewDecision == 'rejected' &&
+      post.rejectReason != null &&
+      post.rejectReason!.isNotEmpty;
+
+  /// Info keputusan review: siapa yang memutuskan, kapan, dan alasan penolakan (jika ditolak).
+  Widget _reviewInfoCard(FeedPostEntity post) {
+    final label = switch (post.reviewDecision) {
+      'approve' => 'Disetujui',
+      'schedule' => 'Dijadwalkan',
+      'rejected' => 'Ditolak',
+      _ => 'Ditinjau',
+    };
+    final at = post.reviewedAt;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(whiteColor),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(grey10Color)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            post.reviewedBy != null ? '$label oleh ${post.reviewedBy}' : label,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          if (at != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              DateHelper.formatDateTimeShort(at),
+              style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
+            ),
+          ],
+          if (_hasRejectReason(post)) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(redAccentColor).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Alasan penolakan',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(redAccentColor),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(post.rejectReason!, style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Aksi moderator untuk kartu Wall of Fame: publish (draf), unpublish (tayang), dan hapus.
+  Widget _fameActionCard(FameListCardEntity fame) {
+    final isDraft = fame.status == 'draft';
+    return _actionCard(
+      icon: Icons.emoji_events_outlined,
+      iconColor: const Color(orangeAccentColor),
+      title: 'Kartu Wall of Fame',
+      subtitle: isDraft
+          ? 'Draf belum tayang. Publish, atau hapus kartu ini'
+          : 'Aksi moderator untuk kartu ini',
+      busy: _fameBusy,
+      actions: [
+        if (isDraft)
+          FeedCardAction(
+            label: 'Publish',
+            icon: Icons.send_rounded,
+            color: const Color(successColor),
+            onPressed: () => _publishFame(fame),
+          ),
+        if (fame.status == 'published')
+          FeedCardAction(
+            label: 'Unpublish',
+            icon: Icons.visibility_off_outlined,
+            color: const Color(primaryColor),
+            onPressed: () => _unpublishFame(fame),
+          ),
+        FeedCardAction(
+          label: 'Hapus',
+          icon: Icons.delete_outline_rounded,
+          color: const Color(redAccentColor),
+          onPressed: () => _deleteFame(fame),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _publishFame(FameListCardEntity fame) async {
+    setState(() => _fameBusy = true);
+    final error = await context.read<FeedListCubit>().setFameStatus(fame.id, 'published');
+    if (!mounted) return;
+    setState(() => _fameBusy = false);
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+    _showMessage('Kartu ditayangkan');
+    _backToList();
+  }
+
+  Future<void> _unpublishFame(FameListCardEntity fame) async {
+    setState(() => _fameBusy = true);
+    final error = await context.read<FeedListCubit>().setFameStatus(fame.id, 'draft');
+    if (!mounted) return;
+    setState(() => _fameBusy = false);
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+    _showMessage('Kartu dikembalikan ke draf.');
+    _backToList();
+  }
+
+  Future<void> _deleteFame(FameListCardEntity fame) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus kartu Wall of Fame?'),
+        content: const Text('Kartu yang dihapus tidak tampil lagi.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _fameBusy = true);
+    final error = await context.read<FeedListCubit>().deleteFame(fame.id);
+    if (!mounted) return;
+    setState(() => _fameBusy = false);
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+    _showMessage('Wall of Fame dihapus');
+    _backToList();
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Kartu sudah tidak ada di daftar setelah dihapus atau diturunkan, jadi halaman ditutup.
+  void _backToList() {
+    if (context.canPop()) {
+      context.pop(true);
+    } else {
+      context.go('/');
+    }
+  }
+
+  /// Kartu aksi di bawah kiriman: judul + keterangan, lalu deretan tombol aksi.
+  Widget _actionCard({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required List<FeedCardAction> actions,
+    bool busy = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(whiteColor),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(grey10Color)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(shadowColor).withValues(alpha: 0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 20, color: iconColor),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (var i = 0; i < actions.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: _actionTile(actions[i], busy: busy)),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Kartu review (Setujui, Jadwalkan, Tolak) untuk kiriman berstatus Ditinjau.
+  Widget _reviewCard(FeedPostEntity post) {
+    return _actionCard(
+      icon: Icons.rate_review_outlined,
+      iconColor: const Color(warningColor),
+      title: 'Tinjauan kiriman',
+      subtitle: 'Menunggu persetujuan sebelum tayang',
+      busy: _reviewBusy,
+      actions: [
+        FeedCardAction(
+          label: 'Setujui',
+          icon: Icons.check_circle_outline_rounded,
+          color: const Color(successColor),
+          onPressed: () => approveFeed(context, _decideReview, post.id),
+        ),
+        FeedCardAction(
+          label: 'Jadwalkan',
+          icon: Icons.schedule_rounded,
+          color: const Color(primaryColor),
+          onPressed: () => scheduleFeed(context, _decideReview, post.id),
+        ),
+        FeedCardAction(
+          label: 'Tolak',
+          icon: Icons.cancel_outlined,
+          color: const Color(redAccentColor),
+          onPressed: () => rejectFeed(context, _decideReview, post.id),
+        ),
+      ],
+    );
+  }
+
+  /// Satu tombol aksi: ikon di lingkaran berwarna dan label di bawahnya.
+  Widget _actionTile(FeedCardAction action, {bool busy = false}) {
+    final enabled = !busy && action.onPressed != null;
+    return Opacity(
+      opacity: busy ? 0.5 : 1,
+      child: Material(
+        color: action.color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: enabled ? action.onPressed : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(action.icon, size: 24, color: action.color),
+                const SizedBox(height: 6),
+                Text(
+                  action.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: action.color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _deleteDraft(FeedPostEntity post) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -378,13 +714,6 @@ class _FeedPostDetailPageState extends State<FeedPostDetailPage> {
     );
   }
 
-  /// Menu titik tiga Detail Post: hanya aksi draft. Laporan kiriman dilakukan dari kartu di menu utama (Home).
-  List<FeedCardAction>? _postMenu(FeedPostEntity post) {
-    if (post.status != FeedPostStatus.draft) return null;
-    final actions = _draftActions(post);
-    return actions.isEmpty ? null : actions;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -434,6 +763,10 @@ class _FeedPostDetailPageState extends State<FeedPostDetailPage> {
         padding: const EdgeInsets.all(16),
         children: [
           FameEntryTile(entry: _fameEntryOf(fame), showActions: false),
+          if (PermissionsHelper.canApproveMarketingFeed) ...[
+            const SizedBox(height: 12),
+            _fameActionCard(fame),
+          ],
           if (fame.reports.isNotEmpty) ...[
             const SizedBox(height: 12),
             _reportsSection(fame.reports),
@@ -458,9 +791,26 @@ class _FeedPostDetailPageState extends State<FeedPostDetailPage> {
             onComment: _openComments,
             onShare: _share,
             onVote: _vote,
-            menu: _postMenu(post),
             pendingTagAtBottom: true,
           ),
+          if (post.status == FeedPostStatus.draft && _draftActions(post).isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _actionCard(
+              icon: Icons.edit_note_rounded,
+              iconColor: const Color(primaryColor),
+              title: 'Draft kiriman',
+              subtitle: 'Belum tayang. Ubah, publish, atau hapus draft ini',
+              actions: _draftActions(post),
+            ),
+          ],
+          if (post.status == FeedPostStatus.review && PermissionsHelper.canApproveMarketingFeed) ...[
+            const SizedBox(height: 12),
+            _reviewCard(post),
+          ],
+          if (post.status != FeedPostStatus.review && (post.reviewedBy != null || _hasRejectReason(post))) ...[
+            const SizedBox(height: 12),
+            _reviewInfoCard(post),
+          ],
           if (post.reports.isNotEmpty) _reportsSection(post.reports),
         ],
       ),

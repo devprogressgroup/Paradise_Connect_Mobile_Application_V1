@@ -349,7 +349,7 @@ class FeedPostCard extends StatelessWidget {
           Flexible(
             child: Text(
               rejected
-                  ? 'Ditolak moderator: ${post.rejectReason ?? 'belum sesuai pedoman konten'}'
+                  ? 'Ditolak moderator'
                   : 'Menunggu tinjauan moderator',
               style: TextStyle(
                 fontSize: 11.5,

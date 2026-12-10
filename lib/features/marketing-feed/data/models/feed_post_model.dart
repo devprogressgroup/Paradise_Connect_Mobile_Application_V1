@@ -212,6 +212,9 @@ class FeedPostModel extends FeedPostEntity {
     super.commentCount,
     super.latestComment,
     super.rejectReason,
+    super.reviewDecision,
+    super.reviewedBy,
+    super.reviewedAt,
     super.isPinned,
     super.profilePinned,
     super.isMine,
@@ -266,6 +269,9 @@ class FeedPostModel extends FeedPostEntity {
         submittedAt ??
         AppTime.now();
 
+    // Keputusan review ada di objek `review` (reviewed_by = nama approver, reviewed_at = waktu keputusan).
+    final review = json['review'] as Map<String, dynamic>?;
+
     final statusStr = json['status'] as String?;
     final status = statusStr != null
         ? FeedPostStatus.values.firstWhere(
@@ -303,7 +309,10 @@ class FeedPostModel extends FeedPostEntity {
       latestComment: latestComment == null
           ? null
           : FeedCommentModel.fromJson(latestComment),
-      rejectReason: json['reject_reason'] as String?,
+      rejectReason: json['reject_reason'] as String? ?? review?['reject_reason'] as String?,
+      reviewDecision: review?['decision'] as String?,
+      reviewedBy: review?['reviewed_by'] as String?,
+      reviewedAt: DateHelper.parseServerTime(review?['reviewed_at'] as String?),
       profilePinned: json['profile_pinned'] == true,
       isPinned: isPinned,
       isMine: json['is_mine'] == true,

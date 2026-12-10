@@ -8,6 +8,7 @@ import 'package:progress_group/features/marketing-feed/domain/entities/fame_prog
 import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
@@ -28,12 +29,16 @@ class FameEntryTile extends StatefulWidget {
   /// true = menu titik tiga "Laporkan" di header (untuk semua kartu, termasuk buatan sendiri).
   final bool canReport;
 
+  /// Menu titik tiga khusus (mis. moderator: Laporkan, Hapus, Unpublish). Kalau diisi, menggantikan tombol Laporkan.
+  final List<FeedCardAction>? menu;
+
   const FameEntryTile({
     super.key,
     required this.entry,
     this.showActions = true,
     this.trailing,
     this.canReport = true,
+    this.menu,
   });
 
   @override
@@ -355,7 +360,10 @@ class _FameEntryTileState extends State<FameEntryTile> {
             color: const Color(whiteColor).withValues(alpha: 0.7),
           ),
         if (widget.trailing != null) widget.trailing!,
-        if (widget.canReport) FeedReportMenuButton(fame: entry),
+        if (widget.menu != null && widget.menu!.isNotEmpty)
+          feedActionMenu(widget.menu!)
+        else if (widget.canReport)
+          FeedReportMenuButton(fame: entry),
       ],
     );
   }

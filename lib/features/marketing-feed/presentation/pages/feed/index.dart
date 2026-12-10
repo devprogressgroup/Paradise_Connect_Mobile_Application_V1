@@ -17,6 +17,7 @@ import 'package:progress_group/features/contact/presentation/state/activity/acti
 import 'package:progress_group/features/contact/presentation/state/activity/activity_state.dart';
 import 'package:progress_group/features/contact/presentation/state/whatsapp_activity/whatsapp_unread_summary_bloc.dart';
 import 'package:progress_group/features/contact/presentation/state/whatsapp_activity/whatsapp_unread_summary_state.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/core/utils/route_observer.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/fame_focus.dart';
@@ -343,6 +344,85 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     );
   }
 
+  /// Kartu Wall of Fame di Home. Moderator mendapat menu Laporkan, Hapus, dan Unpublish.
+  Widget _buildFameCard(FameEntryEntity fame) {
+    final key = _fameKeys.putIfAbsent(fame.id, () => GlobalKey());
+    if (!PermissionsHelper.canApproveMarketingFeed) {
+      return FameEntryTile(key: key, entry: fame);
+    }
+    return BlocBuilder<FeedReportCubit, FeedReportState>(
+      builder: (context, reports) => FameEntryTile(
+        key: key,
+        entry: fame,
+        menu: _fameModerationMenu(context, fame, reports),
+      ),
+    );
+  }
+
+  List<FeedCardAction> _fameModerationMenu(
+    BuildContext context,
+    FameEntryEntity fame,
+    FeedReportState reports,
+  ) {
+    final reported = fame.myReport || reports.reportedFameIds.contains(fame.id);
+    return [
+      FeedCardAction(
+        label: reported ? 'Sudah dilaporkan' : 'Laporkan',
+        icon: reported ? Icons.check : Icons.flag_outlined,
+        color: const Color(grey2Color),
+        onPressed: reported ? null : () => showReportFameDialog(context, fame),
+      ),
+      FeedCardAction(
+        label: 'Hapus',
+        icon: Icons.delete_outline_rounded,
+        color: const Color(redAccentColor),
+        onPressed: () => _deleteFame(context, fame.id),
+      ),
+      FeedCardAction(
+        label: 'Unpublish',
+        icon: Icons.visibility_off_outlined,
+        color: const Color(primaryColor),
+        onPressed: () => _unpublishFame(context, fame.id),
+      ),
+    ];
+  }
+
+  Future<void> _deleteFame(BuildContext context, int cardId) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus kartu Wall of Fame?'),
+        content: const Text('Kartu yang dihapus tidak tampil lagi di feed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final error = await context.read<MarketingFeedCubit>().deleteFame(cardId);
+    if (!context.mounted) return;
+    _showSnack(context, error ?? 'Wall of Fame dihapus');
+  }
+
+  Future<void> _unpublishFame(BuildContext context, int cardId) async {
+    final error = await context.read<MarketingFeedCubit>().unpublishFame(cardId);
+    if (!context.mounted) return;
+    _showSnack(context, error ?? 'Kartu dikembalikan ke draf');
+  }
+
+  void _showSnack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   /// Menu moderator untuk kiriman tayang: Laporkan (atau Sudah dilaporkan), Hapus, dan Unpublish sesuai izin.
   List<FeedCardAction> _moderationMenu(
     BuildContext context,
@@ -397,10 +477,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
         if (ref.type == 'post' && postById[ref.id] != null)
           _buildPostCard(postById[ref.id]!)
         else if (ref.type == 'fame' && fameById[ref.id] != null)
-          FameEntryTile(
-            key: _fameKeys.putIfAbsent(ref.id, () => GlobalKey()),
-            entry: fameById[ref.id]!,
-          ),
+          _buildFameCard(fameById[ref.id]!),
       if (state.hasMore && state.posts.isNotEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),

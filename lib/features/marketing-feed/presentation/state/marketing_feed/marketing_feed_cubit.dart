@@ -233,6 +233,57 @@ class MarketingFeedCubit extends Cubit<MarketingFeedState> {
     );
   }
 
+  /// Moderator: hapus kartu Wall of Fame dari Home. Kartu yang berhasil dibuang dari urutan Home.
+  Future<String?> deleteFame(int cardId) async {
+    final result = await repository.deleteFameCard(cardId);
+    return result.fold(
+      (message) => message,
+      (_) {
+        _removeFameFromHome(cardId);
+        return null;
+      },
+    );
+  }
+
+  /// Moderator: turunkan kartu Wall of Fame dari tayang (kembali ke draf), lalu lepas dari Home.
+  Future<String?> unpublishFame(int cardId) async {
+    final result = await repository.setFameCardStatus(cardId, 'draft', null);
+    return result.fold(
+      (message) => message,
+      (_) {
+        _removeFameFromHome(cardId);
+        return null;
+      },
+    );
+  }
+
+  void _removeFameFromHome(int cardId) {
+    emit(
+      state.copyWith(
+        homeOrder: state.homeOrder
+            .where((r) => !(r.type == 'fame' && r.id == cardId))
+            .toList(),
+      ),
+    );
+  }
+
+  /// Keputusan approver untuk kiriman yang sedang ditinjau (dipakai di detail).
+  /// Status kiriman berubah di server, jadi pemanggil memuat ulang datanya. Balikan: pesan error atau null.
+  Future<String?> decide(
+    int postId,
+    String decision, {
+    String? reason,
+    String? publishAt,
+  }) async {
+    final result = await repository.decideReview(
+      postId,
+      decision,
+      reason: reason,
+      publishAt: publishAt,
+    );
+    return result.fold((message) => message, (_) => null);
+  }
+
   /// Kirim jawaban poll dan kembalikan poll terbaru dari server; salinan di feed ikut diperbarui.
   Future<Either<String, FeedPollEntity>> submitVote(
     int postId,

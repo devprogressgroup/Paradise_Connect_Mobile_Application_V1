@@ -98,6 +98,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
     super.initState();
     _scrollController.addListener(_onScroll);
     _cubit = context.read<FeedCommentsCubit>();
+    print('FeedCommentSheet: load comments for targetId=${widget.targetId}, fameCard=${widget.fameCard}');
     _cubit.load(widget.targetId, fameCard: widget.fameCard);
     // Komentar baru muncul selama sheet terbuka.
     _cubit.startLive();
@@ -392,50 +393,79 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                       bottomRight: Radius.circular(14),
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Text(
-                              author.name,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (author.isOfficial) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(primaryColor),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Text(
-                                'Resmi',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(whiteColor),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  author.name,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ),
-                          ],
+                              if (author.isOfficial) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(primaryColor),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Text(
+                                    'Resmi',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(whiteColor),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            comment.text,
+                            style: const TextStyle(fontSize: 13, height: 1.45),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        comment.text,
-                        style: const TextStyle(fontSize: 13, height: 1.45),
-                      ),
+                      Spacer(),
+                      if (_canModerateComments) ...[
+                        const SizedBox(width: 4),
+                        feedActionMenu([
+                          FeedCardAction(
+                            label: comment.isHidden ? 'Tampilkan' : 'Sembunyikan',
+                            icon: comment.isHidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            color: const Color(primaryColor),
+                            onPressed: () => _moderate(
+                              comment,
+                              comment.isHidden ? 'unhide' : 'hide',
+                              isFame: widget.fameCard,
+                            ),
+                          ),
+                          FeedCardAction(
+                            label: 'Hapus',
+                            icon: Icons.delete_outline_rounded,
+                            color: const Color(redAccentColor),
+                            onPressed: () => _moderate(comment, 'del', isFame: widget.fameCard,),
+                          ),
+                        ]),
+                      ],
                     ],
                   ),
                 ),
@@ -486,29 +516,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
                           ),
                         ),
                       ],
-                      if (_canModerateComments) ...[
-                        const SizedBox(width: 4),
-                        feedActionMenu([
-                          FeedCardAction(
-                            label: comment.isHidden ? 'Tampilkan' : 'Sembunyikan',
-                            icon: comment.isHidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            color: const Color(primaryColor),
-                            onPressed: () => _moderate(
-                              comment,
-                              comment.isHidden ? 'unhide' : 'hide',
-                              isFame: widget.fameCard,
-                            ),
-                          ),
-                          FeedCardAction(
-                            label: 'Hapus',
-                            icon: Icons.delete_outline_rounded,
-                            color: const Color(redAccentColor),
-                            onPressed: () => _moderate(comment, 'del', isFame: widget.fameCard,),
-                          ),
-                        ]),
-                      ],
+                     
                     ],
                   ),
                 ),

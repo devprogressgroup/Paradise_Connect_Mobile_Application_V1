@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:progress_group/features/marketing-feed/presentation/state/feed_list/feed_list_cubit.dart';
 
 /// Aksi per kiriman untuk daftar Feeds. Tiap fungsi menampilkan SnackBar hasilnya.
 /// Tombol yang muncul ditentukan di layar (izin dan status), fungsi ini hanya menjalankan aksinya.
 
 /// Aksi moderator per kiriman ('unpub' / 'del'). Balikan: pesan error atau null.
 typedef FeedModerateFn = Future<String?> Function(int postId, String action);
+
+/// Keputusan approver atas review ('approve' | 'schedule' | 'reject'). Balikan: pesan error atau null.
+typedef FeedDecideFn =
+    Future<String?> Function(int postId, String decision, {String? reason, String? publishAt});
 
 void _show(BuildContext context, String message) {
   if (!context.mounted) return;
@@ -14,14 +17,14 @@ void _show(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
-Future<void> approveFeed(BuildContext context, FeedListCubit cubit, int postId) async {
-  final error = await cubit.decide(postId, 'approve');
+Future<void> approveFeed(BuildContext context, FeedDecideFn decide, int postId) async {
+  final error = await decide(postId, 'approve');
   if (!context.mounted) return;
   _show(context, error ?? 'Kiriman disetujui dan tayang');
 }
 
 /// Pilih tanggal dan jam tayang, lalu kirim sebagai jadwal ("yyyy-MM-dd HH:mm").
-Future<void> scheduleFeed(BuildContext context, FeedListCubit cubit, int postId) async {
+Future<void> scheduleFeed(BuildContext context, FeedDecideFn decide, int postId) async {
   final now = DateTime.now();
   final date = await showDatePicker(
     context: context,
@@ -44,18 +47,18 @@ Future<void> scheduleFeed(BuildContext context, FeedListCubit cubit, int postId)
   String two(int n) => n.toString().padLeft(2, '0');
   final publishAt =
       '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)}';
-  final error = await cubit.decide(postId, 'schedule', publishAt: publishAt);
+  final error = await decide(postId, 'schedule', publishAt: publishAt);
   if (!context.mounted) return;
   _show(context, error ?? 'Kiriman dijadwalkan tayang');
 }
 
-Future<void> rejectFeed(BuildContext context, FeedListCubit cubit, int postId) async {
+Future<void> rejectFeed(BuildContext context, FeedDecideFn decide, int postId) async {
   final reason = await showDialog<String>(
     context: context,
     builder: (_) => const _RejectDialog(),
   );
   if (reason == null || reason.isEmpty || !context.mounted) return;
-  final error = await cubit.decide(postId, 'reject', reason: reason);
+  final error = await decide(postId, 'reject', reason: reason);
   if (!context.mounted) return;
   _show(context, error ?? 'Kiriman ditolak');
 }

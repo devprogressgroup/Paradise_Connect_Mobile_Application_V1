@@ -568,27 +568,25 @@ class _FeedMySubmissionsPageState extends State<FeedMySubmissionsPage> {
       return _draftActions(context, cubit, post, busy);
     }
 
-    print('postActions: status=${post.status}, canApprove=$canApprove, busy=$busy');
-    print(PermissionsHelper.canDeleteMarketingFeed);
     return [
       if (canApprove && post.status == FeedPostStatus.review) ...[
         FeedCardAction(
           label: 'Tolak',
           icon: Icons.close_rounded,
           color: const Color(redAccentColor),
-          onPressed: busy ? null : () => rejectFeed(context, cubit, post.id),
+          onPressed: busy ? null : () => rejectFeed(context, cubit.decide, post.id),
         ),
         FeedCardAction(
           label: 'Jadwalkan',
           icon: Icons.schedule_rounded,
           color: const Color(primaryColor),
-          onPressed: busy ? null : () => scheduleFeed(context, cubit, post.id),
+          onPressed: busy ? null : () => scheduleFeed(context, cubit.decide, post.id),
         ),
         FeedCardAction(
           label: 'Setujui',
           icon: Icons.check_rounded,
           color: const Color(successColor),
-          onPressed: busy ? null : () => approveFeed(context, cubit, post.id),
+          onPressed: busy ? null : () => approveFeed(context, cubit.decide, post.id),
         ),
       ],
       if (post.status == FeedPostStatus.published &&
