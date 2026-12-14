@@ -388,10 +388,22 @@ class FeedPostCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 16 / 9,
               child: OnScreenBuilder(
-                builder: (context, visible) => FeedYoutubePlayer(
-                  videoId: youtubeId,
-                  visible: visible,
-                  poster: cover,
+                builder: (context, visible) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    FeedYoutubePlayer(
+                      videoId: youtubeId,
+                      visible: visible,
+                      poster: cover,
+                    ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: FeedFullscreenButton(
+                        onTap: () => openFeedYoutubeFullscreen(context, youtubeId),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
