@@ -622,16 +622,16 @@ class _ContactDetailPageState extends State<ContactDetailPage>
             },
             color: Color(primaryColor),
           ),
-          if (PermissionsHelper.canCreateReserveOrder)
-            ContactOptionsSheet.buildIconLink(
-              context,
-              null,
-              "Transaction",
-              _navigateToReserveOrder,
-              color: Color(primaryColor),
+          // if (PermissionsHelper.canCreateReserveOrder)
+            // ContactOptionsSheet.buildIconLink(
+            //   context,
+            //   null,
+            //   "Transaction",
+            //   _navigateToReserveOrder,
+            //   color: Color(primaryColor),
 
-              fallbackIcon: Icons.local_offer,
-            ),
+            //   fallbackIcon: Icons.local_offer,
+            // ),
         ],
       ),
     );

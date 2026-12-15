@@ -1141,7 +1141,8 @@ class _ContactAddPageState extends State<ContactAddPage> {
               final needsVisitActivity = widget.args.page == 4 || _isVisitGroup(selectedStatusId);
               final contactId = widget.args.dataContact?.contactId;
               if (_deferredToReserveOrder && contactId != null) {
-                _openReserveOrderAfterUpdate(contactId);
+                // _openReserveOrderAfterUpdate(contactId);
+                // context.pop(0);
               } else if (!needsVisitActivity) {
                 context.pop(0);
               } else {
