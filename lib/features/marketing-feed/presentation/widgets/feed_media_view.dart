@@ -7,7 +7,7 @@ import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_local_video_thumb.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_player.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
 import 'package:video_player/video_player.dart';
 
 /// Satu foto/video, mengisi penuh kotaknya. File lokal (baru dipilih) ditampilkan dari bytes;
@@ -20,12 +20,16 @@ class FeedMediaView extends StatelessWidget {
   /// false = video belum/tidak perlu diputar (kartu di luar layar); lihat [FeedVideoPlayer.active].
   final bool active;
 
+  /// Tap pada video (mis. buka layar penuh). Null = tap memutar/menjeda video.
+  final VoidCallback? onTap;
+
   const FeedMediaView({
     super.key,
     required this.media,
     this.compact = false,
     this.autoPlayVideo = false,
     this.active = true,
+    this.onTap,
   });
 
   @override
@@ -68,6 +72,7 @@ class FeedMediaView extends StatelessWidget {
         muted: compact || autoPlayVideo,
         active: active,
         hideControls: compact,
+        onTap: onTap,
       );
     }
 
@@ -150,6 +155,9 @@ class FeedVideoPlayer extends StatefulWidget {
   /// Dipanggil sekali video siap, dengan rasio lebar/tinggi video (untuk menyesuaikan tinggi kartu).
   final ValueChanged<double>? onAspectRatio;
 
+  /// Tap pada video. Null = tap memutar/menjeda video.
+  final VoidCallback? onTap;
+
   const FeedVideoPlayer({
     super.key,
     required this.url,
@@ -161,6 +169,7 @@ class FeedVideoPlayer extends StatefulWidget {
     this.active = true,
     this.hideControls = false,
     this.onAspectRatio,
+    this.onTap,
   });
 
   @override
@@ -312,13 +321,14 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
     if (widget.hideControls) return video;
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _controller.value.isPlaying
-              ? _controller.pause()
-              : _controller.play();
-        });
-      },
+      onTap: widget.onTap ??
+          () {
+            setState(() {
+              _controller.value.isPlaying
+                  ? _controller.pause()
+                  : _controller.play();
+            });
+          },
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -382,8 +392,12 @@ class _FeedMediaCarouselState extends State<FeedMediaCarousel> {
         aspectRatio: ratio,
         // Video tunggal baru diinisialisasi saat kartunya terlihat di layar.
         child: OnScreenBuilder(
-          builder: (context, visible) =>
-              FeedMediaView(media: media.first, active: visible),
+          builder: (context, visible) => feedMediaWithFullscreen(
+            context: context,
+            media: media,
+            index: 0,
+            active: visible,
+          ),
         ),
       );
     }
@@ -490,22 +504,11 @@ class _FeedMediaSlidesState extends State<_FeedMediaSlides> {
               controller: _pageController,
               itemCount: media.length,
               onPageChanged: (i) => setState(() => _page = i),
-              itemBuilder: (context, i) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  FeedMediaView(media: media[i], active: widget.visible),
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: FeedFullscreenButton(
-                      onTap: () => openFeedMediaFullscreen(
-                        context,
-                        media: media,
-                        initialIndex: i,
-                      ),
-                    ),
-                  ),
-                ],
+              itemBuilder: (context, i) => feedMediaWithFullscreen(
+                context: context,
+                media: media,
+                index: i,
+                active: widget.visible,
               ),
             ),
           ),
@@ -621,192 +624,21 @@ class _OnScreenBuilderState extends State<OnScreenBuilder> {
   Widget build(BuildContext context) => widget.builder(context, _visible);
 }
 
-/// Buka galeri media layar penuh (foto bisa di-zoom, video diputar dengan kontrol).
-Future<void> openFeedMediaFullscreen(
-  BuildContext context, {
+/// Media feed yang bisa dibuka layar penuh dengan tap pada fotonya atau videonya (tanpa tombol).
+Widget feedMediaWithFullscreen({
+  required BuildContext context,
   required List<FeedMediaEntity> media,
-  int initialIndex = 0,
+  required int index,
+  required bool active,
 }) {
-  return Navigator.of(context).push(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _FeedMediaFullscreenPage(media: media, initialIndex: initialIndex),
-    ),
+  final item = media[index];
+  void open() => openFeedMediaFullscreen(context, media: media, initialIndex: index);
+  if (item.isVideo) {
+    return FeedMediaView(media: item, active: active, onTap: open);
+  }
+  return GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: open,
+    child: FeedMediaView(media: item, active: active),
   );
-}
-
-/// Buka video YouTube layar penuh. Halaman asal ikut ter-pause karena tertutup route ini.
-Future<void> openFeedYoutubeFullscreen(BuildContext context, String videoId) {
-  return Navigator.of(context).push(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _FeedYoutubeFullscreenPage(videoId: videoId),
-    ),
-  );
-}
-
-/// Tombol kecil di pojok media untuk membuka layar penuh.
-class FeedFullscreenButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const FeedFullscreenButton({super.key, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black54,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: const Padding(
-          padding: EdgeInsets.all(6),
-          child: Icon(Icons.fullscreen_rounded, color: Colors.white, size: 18),
-        ),
-      ),
-    );
-  }
-}
-
-class _FeedMediaFullscreenPage extends StatefulWidget {
-  final List<FeedMediaEntity> media;
-  final int initialIndex;
-
-  const _FeedMediaFullscreenPage({required this.media, required this.initialIndex});
-
-  @override
-  State<_FeedMediaFullscreenPage> createState() => _FeedMediaFullscreenPageState();
-}
-
-class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
-  late final PageController _pageController;
-  late int _page;
-
-  @override
-  void initState() {
-    super.initState();
-    _page = widget.initialIndex;
-    _pageController = PageController(initialPage: widget.initialIndex);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  Widget _slide(FeedMediaEntity m, bool active) {
-    final url = m.url;
-    if (m.isVideo && url != null && url.isNotEmpty) {
-      return Center(
-        child: FeedVideoPlayer(url: url, autoPlay: true, active: active),
-      );
-    }
-    if (!m.isVideo) {
-      final bytes = m.bytes;
-      final image = bytes != null
-          ? Image.memory(bytes, fit: BoxFit.contain)
-          : (url != null && url.isNotEmpty)
-          ? Image.network(
-              url,
-              headers: AuthTokenCache.getAuthHeadersFor(url),
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.broken_image_outlined,
-                color: Colors.white54,
-                size: 48,
-              ),
-            )
-          : null;
-      if (image != null) {
-        return InteractiveViewer(
-          minScale: 1,
-          maxScale: 4,
-          child: Center(child: image),
-        );
-      }
-    }
-    return Center(child: FeedMediaView(media: m, active: active));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final media = widget.media;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          PageView.builder(
-            controller: _pageController,
-            itemCount: media.length,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (_, i) => _slide(media[i], i == _page),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Tutup',
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const Spacer(),
-                  if (media.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Text(
-                        '${_page + 1}/${media.length}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeedYoutubeFullscreenPage extends StatelessWidget {
-  final String videoId;
-
-  const _FeedYoutubeFullscreenPage({required this.videoId});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Center(
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: FeedYoutubePlayer(
-                videoId: videoId,
-                visible: true,
-                poster: const ColoredBox(color: Colors.black),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: IconButton(
-                tooltip: 'Tutup',
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

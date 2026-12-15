@@ -61,7 +61,12 @@ class _FeedPollBoxState extends State<FeedPollBox> {
             borderRadius: BorderRadius.circular(10),
             child: AspectRatio(
               aspectRatio: 16 / 10,
-              child: FeedMediaView(media: image),
+              child: feedMediaWithFullscreen(
+                context: context,
+                media: [image],
+                index: 0,
+                active: true,
+              ),
             ),
           ),
           const SizedBox(height: 10),
