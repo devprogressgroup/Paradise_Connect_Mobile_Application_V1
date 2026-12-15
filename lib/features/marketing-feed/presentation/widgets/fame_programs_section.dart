@@ -10,6 +10,7 @@ import 'package:progress_group/features/marketing-feed/presentation/state/market
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_report_button.dart';
@@ -622,7 +623,12 @@ class _FameEntryTileState extends State<FameEntryTile> {
   /// Media poster: video (autoplay, tanpa suara, berulang) atau gambar dengan header auth.
   Widget _buildMedia() {
     final url = entry.mediaUrl!;
-    if (entry.mediaType == 'video') {
+    final isVideo = entry.mediaType == 'video';
+    void openFullscreen() => openFeedMediaFullscreen(
+      context,
+      media: [FeedMediaEntity(url: url, isVideo: isVideo)],
+    );
+    if (isVideo) {
       return AspectRatio(
         aspectRatio: _videoRatio ?? 16 / 9,
         child: OnScreenBuilder(
@@ -639,24 +645,29 @@ class _FameEntryTileState extends State<FameEntryTile> {
             },
             placeholder: _mediaPlaceholder(),
             fallback: _mediaPlaceholder(),
+            onTap: openFullscreen,
           ),
         ),
       );
     }
     // Gambar mengikuti rasio aslinya: lebar penuh kartu, tinggi menyesuaikan. Saat memuat, placeholder 16:9.
-    return Image.network(
-      url,
-      headers: AuthTokenCache.getAuthHeadersFor(url),
-      width: double.infinity,
-      fit: BoxFit.fitWidth,
-      loadingBuilder: (_, child, progress) => progress == null
-          ? child
-          : const AspectRatio(
-              aspectRatio: 16 / 9,
-              child: FeedMediaSkeleton(),
-            ),
-      errorBuilder: (_, __, ___) =>
-          AspectRatio(aspectRatio: 16 / 9, child: _mediaPlaceholder()),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: openFullscreen,
+      child: Image.network(
+        url,
+        headers: AuthTokenCache.getAuthHeadersFor(url),
+        width: double.infinity,
+        fit: BoxFit.fitWidth,
+        loadingBuilder: (_, child, progress) => progress == null
+            ? child
+            : const AspectRatio(
+                aspectRatio: 16 / 9,
+                child: FeedMediaSkeleton(),
+              ),
+        errorBuilder: (_, __, ___) =>
+            AspectRatio(aspectRatio: 16 / 9, child: _mediaPlaceholder()),
+      ),
     );
   }
 

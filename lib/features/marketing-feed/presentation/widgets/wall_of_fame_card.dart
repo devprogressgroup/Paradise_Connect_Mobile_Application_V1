@@ -3,6 +3,7 @@ import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/wall_of_fame_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
 
@@ -98,7 +99,7 @@ class WallOfFameCard extends StatelessWidget {
                 child: ClipOval(
                   child: OnScreenBuilder(
                     builder: (context, visible) =>
-                        _buildChampionMedia(entry, visible),
+                        _buildChampionMedia(context, entry, visible),
                   ),
                 ),
               ),
@@ -169,7 +170,23 @@ class WallOfFameCard extends StatelessWidget {
 
   /// Urutan fallback: media video (diputar tanpa suara, berulang) -> media gambar -> photo_url -> inisial.
   /// [visible] false (kartu keluar layar) membuat video di-pause.
-  Widget _buildChampionMedia(WallOfFameEntryEntity entry, bool visible) {
+  /// Tap pada media champion membuka layar penuh.
+  Widget _buildChampionMedia(
+    BuildContext context,
+    WallOfFameEntryEntity entry,
+    bool visible,
+  ) {
+    final media = entry.media;
+    final content = _buildChampionMediaContent(entry, visible);
+    if (media == null || (media.url ?? '').isEmpty) return content;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => openFeedMediaFullscreen(context, media: [media]),
+      child: content,
+    );
+  }
+
+  Widget _buildChampionMediaContent(WallOfFameEntryEntity entry, bool visible) {
     final photoOrInitials = _buildPhotoOrInitials(entry);
     final media = entry.media;
     final url = media?.url;
