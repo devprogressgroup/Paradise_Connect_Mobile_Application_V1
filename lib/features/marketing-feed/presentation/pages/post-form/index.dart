@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:progress_group/core/constants/colors.dart';
+import 'package:progress_group/core/network/api_constants.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
 import 'package:progress_group/core/utils/helpers/app_time.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
@@ -13,7 +14,8 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_formatted_text_controller.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_moderator_form_scaffold.dart';
 
-const _maxMedia = 1;
+/// Batas media kiriman dari /settings (MAX_MEDIA_POST). 0 kalau setting belum dimuat.
+int get _maxMedia => ApiConstants.maxMediaPost ?? 0;
 const _maxCaption = 2000;
 
 /// Postingan: foto/video + caption + pengaturan interaksi (permission CreatePost).

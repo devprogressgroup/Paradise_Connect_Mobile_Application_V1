@@ -184,9 +184,16 @@ class ApiConstants {
   static String _prospectStatusReserveRangePreset = '';
   static String _prospectStatusSpRangePreset = '';
   static String _prospectStatusLostRangePreset = '';
+  static int? _maxMediaPost;
+  static int? _maxMediaPoll;
+  static int? _maxMediaLink;
   static final ValueNotifier<int> settingsVersion = ValueNotifier<int>(0);
 
   static String get waServerURL => _waServerUrl;
+  /// Batas media per kiriman dari /settings (MAX_MEDIA_POST/POLL/LINK). Null = belum dimuat.
+  static int? get maxMediaPost => _maxMediaPost;
+  static int? get maxMediaPoll => _maxMediaPoll;
+  static int? get maxMediaLink => _maxMediaLink;
   static String get salesbookWebhookUrl => _salesbookWebhookUrl;
   static String get salesbookWebhookToken => _salesbookWebhookToken;
   static String get landingPageUrl => _landingPageUrl;
@@ -272,6 +279,12 @@ class ApiConstants {
           _prospectStatusSpRangePreset = value;
         case 'PROSPECT_STATUS_LOST_RANGE_PRESET':
           _prospectStatusLostRangePreset = value;
+        case 'MAX_MEDIA_POST':
+          _maxMediaPost = int.tryParse(value);
+        case 'MAX_MEDIA_POLL':
+          _maxMediaPoll = int.tryParse(value);
+        case 'MAX_MEDIA_LINK':
+          _maxMediaLink = int.tryParse(value);
       }
     }
   }

@@ -19,6 +19,7 @@ class MarketingFeedState extends Equatable {
   final List<FameProgramEntity> famePrograms;
   final int currentPage;
   final int lastPage;
+  final int maxMedia;
   final bool hasMore;
   final String? errorMessage;
 
@@ -32,6 +33,7 @@ class MarketingFeedState extends Equatable {
     this.famePrograms = const [],
     this.currentPage = 1,
     this.lastPage = 1,
+    this.maxMedia = 0,
     this.hasMore = false,
     this.errorMessage,
   });
@@ -46,6 +48,7 @@ class MarketingFeedState extends Equatable {
     List<FameProgramEntity>? famePrograms,
     int? currentPage,
     int? lastPage,
+    int? maxMedia,
     bool? hasMore,
     String? errorMessage,
   }) {
@@ -59,6 +62,7 @@ class MarketingFeedState extends Equatable {
       famePrograms: famePrograms ?? this.famePrograms,
       currentPage: currentPage ?? this.currentPage,
       lastPage: lastPage ?? this.lastPage,
+      maxMedia: maxMedia ?? this.maxMedia,
       hasMore: hasMore ?? this.hasMore,
       errorMessage: errorMessage,
     );
@@ -75,6 +79,7 @@ class MarketingFeedState extends Equatable {
     famePrograms,
     currentPage,
     lastPage,
+    maxMedia,
     hasMore,
     errorMessage,
   ];

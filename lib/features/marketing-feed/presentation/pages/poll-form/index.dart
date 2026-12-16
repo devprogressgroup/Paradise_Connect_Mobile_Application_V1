@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:progress_group/core/constants/colors.dart';
+import 'package:progress_group/core/network/api_constants.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
 import 'package:progress_group/core/utils/helpers/app_time.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
@@ -15,6 +16,8 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 
 /// Batas backend: maks 6 opsi, tiap opsi maks 100 karakter, pertanyaan maks 500 karakter.
 const _maxOptions = 6;
+/// Batas media poll dari /settings (MAX_MEDIA_POLL). 0 kalau setting belum dimuat.
+int get _maxMedia => ApiConstants.maxMediaPoll ?? 0;
 
 /// Moderator: buat/edit poll — gambar opsional, pertanyaan, opsi jawaban, single/multi, target township,
 /// interaksi, waktu tayang. [post] diisi = edit draft/terjadwal. Pop `true` kalau tersimpan.
@@ -43,7 +46,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
   final _newAnswerController = TextEditingController();
   final _newAnswerFocus = FocusNode();
   late final List<TextEditingController> _answerControllers;
-  FeedMediaEntity? _image;
+  List<FeedMediaEntity> _media = const [];
   late bool _multiple;
   late FeedInteractionSettings _settings;
   int? _townshipId;
@@ -59,8 +62,8 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     _answerControllers = (poll?.options.map((o) => o.label) ?? const ['', ''])
         .map((label) => TextEditingController(text: label))
         .toList();
-    // Gambar pertanyaan dikirim API di media[] post (lihat FeedPollBox).
-    _image = (post?.media.isNotEmpty ?? false) ? post!.media.first : null;
+    // Media poll dikirim API di media[] post (lihat FeedPollBox dan FeedMediaCarousel).
+    _media = List<FeedMediaEntity>.of(post?.media ?? const []);
     _multiple = poll?.isMultiple ?? true;
     _settings =
         post?.settings ?? const FeedInteractionSettings(allowDislike: false);
@@ -113,8 +116,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     if (answers.length < 2) return _showMessage('Isi minimal 2 jawaban.');
     if (answers.length > _maxOptions)
       return _showMessage('Maksimal $_maxOptions jawaban.');
-    final image = _image;
-    final media = [if (image != null) image];
+    final media = _media;
     final mediaError = validateFeedMediaFiles(media);
     if (mediaError != null) return _showMessage(mediaError);
     final scheduledAt = _scheduledAt;
@@ -177,11 +179,21 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
           ),
           const SizedBox(height: 16),
         ],
-        const FeedFormLabel('Gambar Pertanyaan (opsional)'),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const FeedFormLabel('Foto/Video (opsional)'),
+            Text(
+              '${_media.length}/$_maxMedia file',
+              style: const TextStyle(fontSize: 11, color: Color(grey2Color)),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
-        FeedSingleImagePicker(
-          image: _image,
-          onChanged: (m) => setState(() => _image = m),
+        FeedMediaPickerGrid(
+          media: _media,
+          maxItems: _maxMedia,
+          onChanged: (m) => setState(() => _media = m),
         ),
         const SizedBox(height: 12),
         const FeedFormLabel('Pertanyaan'),

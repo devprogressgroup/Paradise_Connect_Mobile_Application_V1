@@ -218,9 +218,14 @@ class FeedPostCard extends StatelessWidget {
                 ],
                 if (post.type == FeedPostType.poll && post.poll != null) ...[
                   const SizedBox(height: 10),
+                  // Satu media tampil di dalam kotak poll; lebih dari satu jadi galeri seperti kiriman biasa.
+                  if (post.media.length > 1) ...[
+                    FeedMediaCarousel(media: post.media),
+                    const SizedBox(height: 10),
+                  ],
                   FeedPollBox(
                     poll: post.poll!,
-                    image: post.media.isNotEmpty ? post.media.first : null,
+                    image: post.media.length == 1 ? post.media.first : null,
                     onVote: onVote,
                   ),
                 ],
