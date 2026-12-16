@@ -677,8 +677,9 @@ class _MainLayoutState extends State<MainLayout> {
                       // Daftar modul dari server (urutan sudah benar dari server), tanpa modul Home.
                       BlocBuilder<AppMenuCubit, AppMenuState>(
                         builder: (context, menuState) {
+                          // FEEDS sudah digabung ke Marketing Feed (kartu Kelola Kiriman).
                           final items = (menuState.menu?.modules ?? const [])
-                              .where((m) => !m.isHome)
+                              .where((m) => !m.isHome && m.code != 'FEEDS')
                               .toList();
                           return Column(
                             mainAxisSize: MainAxisSize.min,

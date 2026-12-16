@@ -228,7 +228,7 @@ class _FeedMySubmissionsPageState extends State<FeedMySubmissionsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            customHeader(context, 'Feeds', isBack: true),
+            customHeader(context, 'Kelola Feeds', isBack: true),
             _buildSearch(),
             _buildFilters(),
             Expanded(child: _buildList()),

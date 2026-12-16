@@ -13,7 +13,7 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_formatted_text_controller.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_link_default_thumb.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
+import 'package:progress_group/features/marketing-feed/presentation/pages/youtube-watch/index.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_player.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_poll_box.dart';
@@ -246,7 +246,7 @@ class FeedPostCard extends StatelessWidget {
                 14,
                 footer == null ? 14 : 10,
               ),
-              child: _FeedPostFooter(
+              child: FeedPostFooter(
                 post: post,
                 onReact: onReact,
                 onComment: onComment,
@@ -390,23 +390,23 @@ class FeedPostCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
             child: _buildHeader(context),
           ),
+          // YouTube di feed hanya thumbnail (bukan pemutar), supaya tombol FAB dan "Ke atas" tidak tertutup WebView.
+          // Tap thumbnail membuka halaman tonton (pemutar, judul, kanal, deskripsi).
           if (youtubeId != null)
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: OnScreenBuilder(
-                builder: (context, visible) => Stack(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => openFeedYoutubeWatch(context, post: post, videoId: youtubeId),
+                child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    FeedYoutubePlayer(
-                      videoId: youtubeId,
-                      visible: visible,
-                      poster: cover,
-                    ),
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: FeedFullscreenButton(
-                        onTap: () => openFeedYoutubeFullscreen(context, youtubeId),
+                    cover,
+                    const Center(
+                      child: Icon(
+                        Icons.play_circle_fill_rounded,
+                        color: Colors.white,
+                        size: 56,
                       ),
                     ),
                   ],
@@ -414,7 +414,9 @@ class FeedPostCard extends StatelessWidget {
               ),
             ),
           InkWell(
-            onTap: () => openExternalFeedLink(context, link.url),
+            onTap: () => youtubeId != null
+                ? openFeedYoutubeWatch(context, post: post, videoId: youtubeId)
+                : openExternalFeedLink(context, link.url),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -475,7 +477,7 @@ class FeedPostCard extends StatelessWidget {
               menu != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: _FeedPostFooter(
+              child: FeedPostFooter(
                 post: post,
                 onReact: onReact,
                 onComment: onComment,
@@ -553,7 +555,7 @@ class FeedRichText extends StatelessWidget {
   }
 }
 
-class _FeedPostFooter extends StatelessWidget {
+class FeedPostFooter extends StatelessWidget {
   final FeedPostEntity post;
   final ValueChanged<FeedReaction>? onReact;
   final VoidCallback? onComment;
@@ -561,7 +563,7 @@ class _FeedPostFooter extends StatelessWidget {
   // Jumlah like dan komentar. Pengajuan (menunggu persetujuan) hanya menampilkan ikon.
   final bool showCounts;
 
-  const _FeedPostFooter({
+  const FeedPostFooter({
     required this.post,
     this.onReact,
     this.onComment,

@@ -1,10 +1,7 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_player.dart';
 import 'package:video_player/video_player.dart';
 
 /// Layar penuh media feed (gaya Facebook): latar hitam, geser ke samping untuk media berikutnya,
@@ -20,16 +17,6 @@ Future<void> openFeedMediaFullscreen(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => _FeedMediaFullscreenPage(media: media, initialIndex: initialIndex),
-    ),
-  );
-}
-
-/// Buka video YouTube layar penuh (landscape). Halaman asal ikut ter-pause karena tertutup route ini.
-Future<void> openFeedYoutubeFullscreen(BuildContext context, String videoId) {
-  return Navigator.of(context).push(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _FeedYoutubeFullscreenPage(videoId: videoId),
     ),
   );
 }
@@ -423,78 +410,6 @@ class _FeedVideoSlideState extends State<_FeedVideoSlide> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// YouTube layar penuh: di HP diputar landscape dengan layar imersif, lalu dikembalikan saat ditutup.
-class _FeedYoutubeFullscreenPage extends StatefulWidget {
-  final String videoId;
-
-  const _FeedYoutubeFullscreenPage({required this.videoId});
-
-  @override
-  State<_FeedYoutubeFullscreenPage> createState() => _FeedYoutubeFullscreenPageState();
-}
-
-class _FeedYoutubeFullscreenPageState extends State<_FeedYoutubeFullscreenPage> {
-  @override
-  void initState() {
-    super.initState();
-    if (!kIsWeb) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    }
-  }
-
-  @override
-  void dispose() {
-    if (!kIsWeb) {
-      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              // Player 16:9 terbesar yang muat di layar (landscape atau portrait).
-              final h = constraints.maxHeight;
-              final w = (h * 16 / 9).clamp(0.0, constraints.maxWidth);
-              return Center(
-                child: SizedBox(
-                  width: w,
-                  height: w * 9 / 16,
-                  child: FeedYoutubePlayer(
-                    videoId: widget.videoId,
-                    visible: true,
-                    poster: const ColoredBox(color: Colors.black),
-                  ),
-                ),
-              );
-            },
-          ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: IconButton(
-                tooltip: 'Tutup',
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

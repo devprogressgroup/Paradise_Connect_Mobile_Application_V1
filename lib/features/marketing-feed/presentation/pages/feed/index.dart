@@ -185,11 +185,57 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     }
   }
 
-  /// Sales dan moderator sama-sama langsung ke Buat Konten (Postingan). Tab Polling dan Link hanya tampil
-  /// sesuai permission (lihat FeedCreateTabs).
+  /// Kelola kiriman (dulu menu "Feeds" di sidebar). Dibuka dengan push supaya tombol kembali di halaman itu tetap jalan.
+  Future<void> _openSubmissions() async {
+    AnalyticsService.logEvent('marketing_feed_open_submissions');
+    _refreshOnReturn = true;
+    await context.push<bool>('/marketing-feed/my-submissions');
+    if (!mounted) return;
+    await _refresh();
+  }
+
+  /// Tombol + menawarkan dua pilihan: Buat Konten (form postingan) atau Kelola Kiriman (daftar kiriman).
   void _onFabTap() {
     AnalyticsService.logEvent('marketing_feed_fab');
-    _open('marketingFeedPostForm');
+    final isApprover = PermissionsHelper.canApproveMarketingFeed;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(whiteColor),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _FabChoiceTile(
+                icon: Icons.edit_square,
+                color: const Color(successColor),
+                title: 'Buat Konten',
+                subtitle: 'Tulis postingan, polling, atau link baru',
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _open('marketingFeedPostForm');
+                },
+              ),
+              const SizedBox(height: 8),
+              _FabChoiceTile(
+                icon: Icons.folder_open_rounded,
+                color: const Color(primaryColor),
+                title: isApprover ? 'Kelola Kiriman' : 'Kiriman Saya',
+                subtitle: isApprover
+                    ? 'Tinjau, ubah, dan atur tayang kiriman'
+                    : 'Lihat dan ubah kiriman Anda',
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openSubmissions();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _react(FeedPostEntity post, FeedReaction reaction) async {
@@ -235,13 +281,15 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
                     child: _buildList(state),
                   ),
                 ),
-                Positioned(right: 16, bottom: 16, child: _buildFab()),
+                // Tinggi sama dengan FAB (56) supaya pusat tombol "Ke atas" sejajar dengan FAB.
                 Positioned(
                   bottom: 16,
                   left: 0,
                   right: 0,
+                  height: 56,
                   child: _buildScrollToTop(),
                 ),
+                Positioned(right: 16, bottom: 16, child: _buildFab()),
               ],
             ),
           ),
@@ -261,7 +309,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
             final showBadge = hasUnseenNotif || whatsappState.data.isNotEmpty;
             return customHeader(
               context,
-              'Marketing Feed',
+              'Feeds',
               iconRight: Icons.menu,
               iconRightOnTap: () {
                 AnalyticsService.logEvent('marketing_feed_open_menu');
@@ -595,6 +643,72 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
         backgroundColor: const Color(primaryColor),
         shape: const CircleBorder(),
         child: const Icon(Icons.add, size: 28, color: Color(whiteColor)),
+      ),
+    );
+  }
+}
+
+/// Satu pilihan di sheet tombol + (Buat Konten atau Kelola Kiriman).
+class _FabChoiceTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _FabChoiceTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 22, color: color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: color),
+            ],
+          ),
+        ),
       ),
     );
   }
