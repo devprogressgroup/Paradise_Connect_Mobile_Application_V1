@@ -209,10 +209,19 @@ class _FeedYoutubePlayerState extends State<FeedYoutubePlayer> {
             fit: StackFit.expand,
             children: [
               widget.poster,
-              YoutubePlayer(
-                controller: controller,
-                aspectRatio: 16 / 9,
-                backgroundColor: Colors.black,
+              // Rasio mengikuti area yang tersedia, supaya pemutar mengisi lebar layar.
+              // Tanpa ini, area yang lebih tinggi dari 16:9 (Shorts) membuat pemutar mengecil di tengah.
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final ratio = constraints.hasBoundedHeight && constraints.maxHeight > 0
+                      ? constraints.maxWidth / constraints.maxHeight
+                      : 16 / 9;
+                  return YoutubePlayer(
+                    controller: controller,
+                    aspectRatio: ratio,
+                    backgroundColor: Colors.black,
+                  );
+                },
               ),
             ],
           ),

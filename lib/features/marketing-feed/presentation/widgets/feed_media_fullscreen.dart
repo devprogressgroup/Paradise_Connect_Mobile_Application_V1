@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:video_player/video_player.dart';
 
@@ -102,16 +103,14 @@ class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
     final Widget? image = bytes != null
         ? Image.memory(bytes, fit: BoxFit.contain)
         : (url != null && url.isNotEmpty)
-        ? Image.network(
-            url,
+        ? FeedCachedImage(
+            url: url,
             headers: _mediaHeaders(url),
             fit: BoxFit.contain,
-            loadingBuilder: (_, child, progress) => progress == null
-                ? child
-                : const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  ),
-            errorBuilder: (_, __, ___) => _fallback(),
+            placeholder: const Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
+            errorWidget: _fallback(),
           )
         : null;
     if (image == null) return _fallback();

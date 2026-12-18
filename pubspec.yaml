@@ -53,6 +53,8 @@ dependencies:
   app_links: ^7.0.0
   in_app_update: ^4.2.5
   http: ^1.6.0
+  cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.5.0
 
 
 dev_dependencies:

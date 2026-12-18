@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/utils/helpers/date_helper.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
 import 'package:progress_group/features/auth/presentation/state/profile/profile_bloc.dart';
 import 'package:progress_group/features/auth/presentation/state/profile/profile_state.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
@@ -370,6 +371,7 @@ class _FeedCommentSheetState extends State<FeedCommentSheet> {
             photoUrl: author.photoUrl,
             isModerator: author.isModerator,
             size: 30,
+            showWinnerBadge: kShowWinnerBadges,
           ),
           const SizedBox(width: 8),
           Expanded(

@@ -46,6 +46,8 @@ FameEntryEntity _fameEntryOf(FameListCardEntity c) {
     publishedAt: c.publishAt,
     creatorName: author?.name ?? 'Admin',
     creatorInitials: author?.initials ?? 'A',
+    creatorBadge: author?.badge,
+    creatorUserId: author?.id ?? 0,
     creatorPhotoUrl: author?.photoUrl,
     mediaType: c.mediaType,
     mediaUrl: c.mediaUrl,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:progress_group/core/constants/assets.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/core/utils/helpers/initial_name_helper.dart';
@@ -23,6 +24,9 @@ class FeedAvatar extends StatelessWidget {
   final double size;
   final double? radius;
 
+  /// Ring emas dan ikon pemenang di pojok kanan bawah (seperti avatar juara).
+  final bool showWinnerBadge;
+
   const FeedAvatar({
     super.key,
     required this.name,
@@ -31,6 +35,7 @@ class FeedAvatar extends StatelessWidget {
     this.isModerator = false,
     this.size = 38,
     this.radius,
+    this.showWinnerBadge = false,
   });
 
   Color get _color {
@@ -43,6 +48,38 @@ class FeedAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final avatar = _buildAvatar();
+    if (!showWinnerBadge) return avatar;
+    final badge = size * 0.5;
+    return SizedBox(
+      width: size + 6,
+      height: size + 6,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.fromBorderSide(
+                  BorderSide(color: Color(amberMaterialColor), width: 2),
+                ),
+              ),
+              child: avatar,
+            ),
+          ),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Image.asset(icWinner, width: badge, height: badge),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAvatar() {
     final displayText = (initials != null && initials!.isNotEmpty)
         ? initials!
         : getInitials(name);

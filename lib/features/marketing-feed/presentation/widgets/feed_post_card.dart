@@ -18,6 +18,8 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_player.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_poll_box.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_report_button.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
 
 /// Posisi global sebuah widget (untuk sharePositionOrigin). Null kalau belum dirender.
@@ -220,7 +222,7 @@ class FeedPostCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   // Satu media tampil di dalam kotak poll; lebih dari satu jadi galeri seperti kiriman biasa.
                   if (post.media.length > 1) ...[
-                    FeedMediaCarousel(media: post.media),
+                    FeedMediaCarousel(media: post.media, post: post),
                     const SizedBox(height: 10),
                   ],
                   FeedPollBox(
@@ -237,7 +239,7 @@ class FeedPostCard extends StatelessWidget {
             ),
           ),
           if (post.type == FeedPostType.post && post.media.isNotEmpty)
-            FeedMediaCarousel(media: post.media),
+            FeedMediaCarousel(media: post.media, post: post),
           if (showFooter)
             Padding(
               padding: EdgeInsets.fromLTRB(
@@ -278,51 +280,56 @@ class FeedPostCard extends StatelessWidget {
       }
     }
 
-    final scope = post.label ?? post.project;
     final subtitle = switch (post.status) {
-      FeedPostStatus.published =>
-        scope == null
-            ? DateHelper.timeAgo(post.publishAt)
-            : '${DateHelper.timeAgo(post.publishAt)} · $scope',
+      FeedPostStatus.published => DateHelper.timeAgo(post.publishAt),
       FeedPostStatus.scheduled =>
         'Terjadwal · ${DateHelper.relativeDayTime(post.publishAt)}',
       FeedPostStatus.draft => 'Draft',
       _ => 'Dikirim ${DateHelper.timeAgo(post.submittedAt ?? post.publishAt).toLowerCase()}',
     };
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        GestureDetector(
-          onTap: openProfile,
-          child: FeedAvatar(
-            name: author.name,
-            initials: author.initials,
-            photoUrl: author.photoUrl,
-            isModerator: author.isModerator,
-          ),
-        ),
-        const SizedBox(width: 8),
+        // Seluruh blok author (avatar, nama, jabatan, waktu) satu area tap menuju profil.
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              GestureDetector(
-                onTap: openProfile,
-                child: Text(
-                  author.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: openProfile,
+            child: Row(
+              children: [
+                FeedAvatar(
+                  name: author.name,
+                  initials: author.initials,
+                  photoUrl: author.photoUrl,
+                  isModerator: author.isModerator,
+                  // showWinnerBadge: kShowWinnerBadges,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        author.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      // FeedAuthorBadgeRow(badge: author.badge),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              Text(
-                subtitle,
-                style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         if (menu != null && menu!.isNotEmpty)
@@ -394,7 +401,7 @@ class FeedPostCard extends StatelessWidget {
           // Tap thumbnail membuka halaman tonton (pemutar, judul, kanal, deskripsi).
           if (youtubeId != null)
             AspectRatio(
-              aspectRatio: 16 / 9,
+              aspectRatio: 1,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => openFeedYoutubeWatch(context, post: post, videoId: youtubeId),
@@ -422,7 +429,7 @@ class FeedPostCard extends StatelessWidget {
               children: [
                 // YouTube yang tidak diputar inline (web) tetap thumbnail 16:9; website banner pendek.
                 if (youtubeId == null && link.isYoutube)
-                  AspectRatio(aspectRatio: 16 / 9, child: cover)
+                  AspectRatio(aspectRatio: 1, child: cover)
                 else if (youtubeId == null)
                   SizedBox(height: 132, width: double.infinity, child: cover),
                 Padding(

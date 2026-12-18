@@ -32,6 +32,7 @@ const String icPerson = 'assets/img/ic-person.png';
 const String icQR = 'assets/img/ic-qr.png';
 const String icSearch = "assets/img/ic-search.png";
 const String icCalendar = "assets/img/ic-calendar.png";
+const String icWinner = 'assets/img/ic-winner.png';
 
 const List<String> locationGuideSafariImages = [
   'assets/img/location-safari/1.jpeg',

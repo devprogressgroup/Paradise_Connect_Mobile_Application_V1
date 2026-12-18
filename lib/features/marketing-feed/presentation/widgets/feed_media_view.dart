@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
+import 'package:progress_group/features/marketing-feed/presentation/pages/video-watch/index.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_local_video_thumb.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
@@ -47,19 +49,13 @@ class FeedMediaView extends StatelessWidget {
     }
 
     if (!media.isVideo && url != null && url.isNotEmpty) {
-      return Image.network(
-        url,
-        headers: AuthTokenCache.getAuthHeadersFor(url),
-        fit: BoxFit.cover,
+      return FeedCachedImage(
+        url: url,
         width: double.infinity,
         height: double.infinity,
-        loadingBuilder: (_, child, progress) => progress == null
-            ? child
-            : FeedMediaSkeleton(isVideo: media.isVideo),
-        errorBuilder: (_, error, __) {
-          debugPrint('FeedMediaView gagal memuat $url: $error');
-          return _placeholder();
-        },
+        placeholder: FeedMediaSkeleton(isVideo: media.isVideo),
+        revisitPlaceholder: const ColoredBox(color: Color(background2Color)),
+        errorWidget: _placeholder(),
       );
     }
 
@@ -366,30 +362,25 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
 /// "1/4" dan titik halaman.
 class FeedMediaCarousel extends StatefulWidget {
   final List<FeedMediaEntity> media;
+  /// Kiriman pemilik media. Dipakai untuk membuka halaman play video saat video ditap.
+  final FeedPostEntity? post;
 
-  const FeedMediaCarousel({super.key, required this.media});
+  const FeedMediaCarousel({super.key, required this.media, this.post});
 
   @override
   State<FeedMediaCarousel> createState() => _FeedMediaCarouselState();
 }
 
 class _FeedMediaCarouselState extends State<FeedMediaCarousel> {
-  double _getAspectRatio(FeedMediaEntity m) {
-    if (m.width != null && m.height != null && m.height! > 0) {
-      return (m.width! / m.height!).clamp(0.65, 1.8);
-    }
-    return 1.0;
-  }
-
   @override
   Widget build(BuildContext context) {
     final media = widget.media;
     if (media.isEmpty) return const SizedBox.shrink();
 
     if (media.length == 1) {
-      final ratio = _getAspectRatio(media.first);
+      // Media tunggal dibuat persegi (1:1) seperti Instagram; video di-crop cover.
       return AspectRatio(
-        aspectRatio: ratio,
+        aspectRatio: 1,
         // Video tunggal baru diinisialisasi saat kartunya terlihat di layar.
         child: OnScreenBuilder(
           builder: (context, visible) => feedMediaWithFullscreen(
@@ -397,6 +388,7 @@ class _FeedMediaCarouselState extends State<FeedMediaCarousel> {
             media: media,
             index: 0,
             active: visible,
+            post: widget.post,
           ),
         ),
       );
@@ -405,7 +397,7 @@ class _FeedMediaCarouselState extends State<FeedMediaCarousel> {
     // Lebih dari satu media: geser otomatis, hanya saat kartu terlihat di layar.
     return OnScreenBuilder(
       builder: (context, visible) =>
-          _FeedMediaSlides(media: media, visible: visible),
+          _FeedMediaSlides(media: media, visible: visible, post: widget.post),
     );
   }
 }
@@ -415,8 +407,9 @@ class _FeedMediaCarouselState extends State<FeedMediaCarousel> {
 class _FeedMediaSlides extends StatefulWidget {
   final List<FeedMediaEntity> media;
   final bool visible;
+  final FeedPostEntity? post;
 
-  const _FeedMediaSlides({required this.media, required this.visible});
+  const _FeedMediaSlides({required this.media, required this.visible, this.post});
 
   @override
   State<_FeedMediaSlides> createState() => _FeedMediaSlidesState();
@@ -509,6 +502,7 @@ class _FeedMediaSlidesState extends State<_FeedMediaSlides> {
                 media: media,
                 index: i,
                 active: widget.visible,
+                post: widget.post,
               ),
             ),
           ),
@@ -630,11 +624,20 @@ Widget feedMediaWithFullscreen({
   required List<FeedMediaEntity> media,
   required int index,
   required bool active,
+  FeedPostEntity? post,
 }) {
   final item = media[index];
   void open() => openFeedMediaFullscreen(context, media: media, initialIndex: index);
   if (item.isVideo) {
-    return FeedMediaView(media: item, active: active, onTap: open);
+    // Thumbnail video di feed tetap seperti sebelumnya (autoplay tanpa suara). Tap membuka
+    // halaman play video bergaya YouTube kalau kiriman diketahui, selain itu layar penuh.
+    return FeedMediaView(
+      media: item,
+      active: active,
+      onTap: post == null
+          ? open
+          : () => openFeedVideoWatch(context, post: post, media: item),
+    );
   }
   return GestureDetector(
     behavior: HitTestBehavior.opaque,

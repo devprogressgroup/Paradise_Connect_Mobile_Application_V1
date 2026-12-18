@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:progress_group/core/constants/colors.dart';
-import 'package:progress_group/core/network/auth_token_cache.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/wall_of_fame_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
@@ -205,15 +205,13 @@ class WallOfFameCard extends StatelessWidget {
       );
     }
 
-    return Image.network(
-      url,
-      headers: AuthTokenCache.getAuthHeadersFor(url),
+    return FeedCachedImage(
+      url: url,
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      loadingBuilder: (_, child, progress) =>
-          progress == null ? child : photoOrInitials,
-      errorBuilder: (_, __, ___) => photoOrInitials,
+      placeholder: photoOrInitials,
+      errorWidget: photoOrInitials,
     );
   }
 

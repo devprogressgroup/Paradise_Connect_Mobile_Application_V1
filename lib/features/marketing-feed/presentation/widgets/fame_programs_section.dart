@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:progress_group/core/constants/colors.dart';
-import 'package:progress_group/core/network/auth_token_cache.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
 import 'package:progress_group/core/utils/helpers/date_helper.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
@@ -14,6 +15,8 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_report_button.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Satu kartu Wall of Fame di Home: kartu gelap berisi header pembuat,
@@ -52,7 +55,6 @@ class _FameEntryTileState extends State<FameEntryTile> {
   bool get _hasMedia => (entry.mediaUrl ?? '').isNotEmpty;
 
   /// Rasio video asli, diisi setelah video siap. Sebelum itu dipakai 16:9.
-  double? _videoRatio;
 
   // Like, dislike, komentar, dan reaksi saya. Diperbarui optimistis, lalu disamakan dengan server.
   late int _likes = entry.likeCount;
@@ -319,12 +321,28 @@ class _FameEntryTileState extends State<FameEntryTile> {
     final when = entry.publishedAt == null
         ? ''
         : DateHelper.timeAgo(entry.publishedAt!);
+    final openable = entry.creatorUserId > 0;
+    void openCreatorProfile() {
+      context.pushNamed(
+        'marketingFeedProfile',
+        queryParameters: {'user_id': '${entry.creatorUserId}'},
+      );
+    }
+
     return Row(
       children: [
+        // Avatar dan nama pembuat satu area tap menuju profil (jika ada user id dari backend).
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: openable ? openCreatorProfile : null,
+            child: Row(
+              children: [
         FeedAvatar(
           name: entry.creatorName,
           initials: entry.creatorInitials,
           photoUrl: entry.creatorPhotoUrl,
+          showWinnerBadge: kShowWinnerBadges,
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -341,6 +359,7 @@ class _FameEntryTileState extends State<FameEntryTile> {
                   color: Color(whiteColor),
                 ),
               ),
+              FeedAuthorBadgeRow(badge: entry.creatorBadge, onDark: true),
               if (when.isNotEmpty)
                 Text(
                   when,
@@ -352,6 +371,10 @@ class _FameEntryTileState extends State<FameEntryTile> {
                   ),
                 ),
             ],
+          ),
+        ),
+              ],
+            ),
           ),
         ),
         if (entry.isPinned)
@@ -500,7 +523,16 @@ class _FameEntryTileState extends State<FameEntryTile> {
       w.posisiLabel,
       w.timLabel,
     ].where((s) => s != null && s.trim().isNotEmpty).join(' · ');
-    return Container(
+    // Seluruh baris pemenang membuka profilnya (sama seperti author di kartu feed).
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: w.userId > 0
+          ? () => context.pushNamed(
+              'marketingFeedProfile',
+              queryParameters: {'user_id': '${w.userId}'},
+            )
+          : null,
+      child: Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -545,6 +577,7 @@ class _FameEntryTileState extends State<FameEntryTile> {
           _buildRankPill(w),
         ],
       ),
+    ),
     );
   }
 
@@ -620,7 +653,7 @@ class _FameEntryTileState extends State<FameEntryTile> {
     );
   }
 
-  /// Media poster: video (autoplay, tanpa suara, berulang) atau gambar dengan header auth.
+  /// Media poster berbentuk persegi (1:1) seperti Instagram: video dan gambar di-crop cover.
   Widget _buildMedia() {
     final url = entry.mediaUrl!;
     final isVideo = entry.mediaType == 'video';
@@ -630,7 +663,7 @@ class _FameEntryTileState extends State<FameEntryTile> {
     );
     if (isVideo) {
       return AspectRatio(
-        aspectRatio: _videoRatio ?? 16 / 9,
+        aspectRatio: 1,
         child: OnScreenBuilder(
           builder: (context, visible) => FeedVideoPlayer(
             url: url,
@@ -638,35 +671,30 @@ class _FameEntryTileState extends State<FameEntryTile> {
             loop: true,
             muted: true,
             active: visible,
-            hideControls:
-                false, // tap = play/pause; autoplay & loop tetap jalan
-            onAspectRatio: (r) {
-              if (_videoRatio != r) setState(() => _videoRatio = r);
-            },
-            placeholder: _mediaPlaceholder(),
+            hideControls: false, // tap = play/pause; autoplay & loop tetap jalan
+            // Saat video belum siap: skeleton animasi. Kalau gagal: ikon piala.
+            placeholder: const FeedMediaSkeleton(isVideo: true),
             fallback: _mediaPlaceholder(),
             onTap: openFullscreen,
           ),
         ),
       );
     }
-    // Gambar mengikuti rasio aslinya: lebar penuh kartu, tinggi menyesuaikan. Saat memuat, placeholder 16:9.
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: openFullscreen,
-      child: Image.network(
-        url,
-        headers: AuthTokenCache.getAuthHeadersFor(url),
-        width: double.infinity,
-        fit: BoxFit.fitWidth,
-        loadingBuilder: (_, child, progress) => progress == null
-            ? child
-            : const AspectRatio(
-                aspectRatio: 16 / 9,
-                child: FeedMediaSkeleton(),
-              ),
-        errorBuilder: (_, __, ___) =>
-            AspectRatio(aspectRatio: 16 / 9, child: _mediaPlaceholder()),
+    return AspectRatio(
+      aspectRatio: 1,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: openFullscreen,
+        // Selama gambar belum tampil (unduhan atau cache), tampilkan skeleton — bukan area kosong.
+        child: FeedCachedImage(
+          url: url,
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.cover,
+          placeholder: const FeedMediaSkeleton(),
+          revisitPlaceholder: const ColoredBox(color: Color(background2Color)),
+          errorWidget: _mediaPlaceholder(),
+        ),
       ),
     );
   }

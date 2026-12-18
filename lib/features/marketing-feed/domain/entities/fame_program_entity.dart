@@ -50,7 +50,11 @@ class FameEntryEntity {
   /// Pembuat kartu (admin yang memasukkan juara). Ditampilkan sebagai header kartu.
   final String creatorName;
   final String creatorInitials;
+  /// Jabatan pembuat (badge dari author), ditampilkan sebagai pill seperti di kartu feed.
+  final String? creatorBadge;
   final String? creatorPhotoUrl;
+  /// ID user pembuat (0 = tidak ada profil, header tidak bisa dibuka).
+  final int creatorUserId;
 
   /// Poster kartu (gambar atau video). Null kalau belum diunggah.
   final String? mediaType;
@@ -95,7 +99,9 @@ class FameEntryEntity {
     this.publishedAt,
     this.creatorName = 'Admin',
     this.creatorInitials = 'A',
+    this.creatorBadge,
     this.creatorPhotoUrl,
+    this.creatorUserId = 0,
     this.mediaType,
     this.mediaUrl,
     this.winners = const [],

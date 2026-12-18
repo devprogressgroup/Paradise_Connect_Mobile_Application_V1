@@ -40,7 +40,9 @@ FameEntryEntity parseFameEntry(
     publishedAt: _parseDate(e['published_at']),
     creatorName: (creator['name'] ?? 'Admin') as String,
     creatorInitials: (creator['initials'] ?? 'A') as String,
+    creatorBadge: creator['badge'] as String?,
     creatorPhotoUrl: creator['photo_url'] as String?,
+    creatorUserId: _asInt(creator['id'] ?? creator['user_id']),
     mediaType: media?['type'] as String?,
     mediaUrl: media?['url'] as String?,
     winners: winners,
@@ -84,3 +86,5 @@ List<FameProgramEntity> parseFamePrograms(List<dynamic> items) {
       ),
   ];
 }
+
+int _asInt(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ""}') ?? 0;
