@@ -148,6 +148,9 @@ class FeedVideoPlayer extends StatefulWidget {
   /// Sembunyikan ikon play dan tap-to-toggle (untuk video dekoratif yang berulang).
   final bool hideControls;
 
+  /// Tampilkan bar bawah (play/pause, progress + durasi, mute) seperti layar penuh.
+  final bool showProgressBar;
+
   /// Dipanggil sekali video siap, dengan rasio lebar/tinggi video (untuk menyesuaikan tinggi kartu).
   final ValueChanged<double>? onAspectRatio;
 
@@ -164,6 +167,7 @@ class FeedVideoPlayer extends StatefulWidget {
     this.fallback,
     this.active = true,
     this.hideControls = false,
+    this.showProgressBar = false,
     this.onAspectRatio,
     this.onTap,
   });
@@ -267,6 +271,64 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
     super.dispose();
   }
 
+  static String _fmt(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.inMinutes}:${two(d.inSeconds % 60)}';
+  }
+
+  void _togglePlay() {
+    _controller.value.isPlaying ? _controller.pause() : _controller.play();
+  }
+
+  /// Bar bawah. Tombol play/durasi hanya dibangun ulang lewat ValueListenableBuilder, bukan seluruh pemutar.
+  Widget _buildProgressBar() {
+    return Container(
+      color: Colors.black54,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          ValueListenableBuilder<VideoPlayerValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) => IconButton(
+              color: Colors.white,
+              icon: Icon(
+                value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              ),
+              onPressed: _togglePlay,
+            ),
+          ),
+          Expanded(
+            child: VideoProgressIndicator(
+              _controller,
+              allowScrubbing: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              colors: const VideoProgressColors(
+                playedColor: Colors.white,
+                bufferedColor: Colors.white38,
+                backgroundColor: Colors.white12,
+              ),
+            ),
+          ),
+          ValueListenableBuilder<VideoPlayerValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) => Text(
+              '${_fmt(value.position)} / ${_fmt(value.duration)}',
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          ),
+          IconButton(
+            color: Colors.white,
+            icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded),
+            onPressed: () {
+              setState(() => _muted = !_muted);
+              _controller.setVolume(_muted ? 0.0 : 1.0);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_hasError) {
@@ -329,6 +391,14 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
         fit: StackFit.expand,
         children: [
           video,
+          if (widget.showProgressBar)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _buildProgressBar(),
+            ),
+          if (!widget.showProgressBar)
           Positioned(
             right: 8,
             bottom: 8,

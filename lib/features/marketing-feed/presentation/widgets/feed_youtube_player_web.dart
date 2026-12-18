@@ -30,6 +30,11 @@ class _FeedYoutubePlayerState extends State<FeedYoutubePlayer> {
 
   late final String _viewId;
   late final html.IFrameElement _iframe;
+
+  /// Wadah yang dibuat layar penuh: berisi iframe dan tombol keluar (✕) berupa elemen DOM.
+  /// Yang difullscreen wadah ini (bukan iframe saja), supaya tombol keluar tetap terlihat.
+  late final html.DivElement _container;
+  late final html.ButtonElement _exitButton;
   bool _playing = true;
 
   /// Autoplay wajib muted (kebijakan browser), jadi video mulai tanpa suara.
@@ -51,7 +56,58 @@ class _FeedYoutubePlayerState extends State<FeedYoutubePlayer> {
       // klik di area video ditangkap iframe (scroll feed macet, klik dialog jatuh ke YouTube).
       // Interaksi tetap lewat overlay Flutter (tap untuk play/pause, tombol suara).
       ..style.pointerEvents = 'none';
-    ui_web.platformViewRegistry.registerViewFactory(_viewId, (_) => _iframe);
+    _injectFullscreenStyle();
+    _container = html.DivElement()
+      ..classes.add('feed-yt-wrap')
+      ..style.width = '100%'
+      ..style.height = '100%'
+      ..style.position = 'relative'
+      ..style.background = '#000'
+      ..append(_iframe);
+    _exitButton = html.ButtonElement()
+      ..text = '✕'
+      ..title = 'Keluar layar penuh'
+      ..style.position = 'absolute'
+      ..style.top = '12px'
+      ..style.right = '12px'
+      ..classes.add('feed-yt-exit')
+      ..style.zIndex = '10'
+      ..style.border = 'none'
+      ..style.borderRadius = '999px'
+      ..style.padding = '6px 12px'
+      ..style.background = 'rgba(0,0,0,0.6)'
+      ..style.color = '#fff'
+      ..style.fontSize = '18px'
+      ..style.cursor = 'pointer'
+      ..onClick.listen((_) => html.document.exitFullscreen());
+    // Sentuhan pada ✕ tidak boleh diteruskan ke Flutter. Kalau diteruskan, tap itu mengenai tombol
+    // "Buka di YouTube" di bawahnya dan memunculkan dialog konfirmasi tautan luar.
+    for (final type in const [
+      'pointerdown',
+      'pointerup',
+      'mousedown',
+      'mouseup',
+      'touchstart',
+      'touchend',
+    ]) {
+      _exitButton.addEventListener(type, (html.Event e) => e.stopPropagation());
+    }
+    _container.append(_exitButton);
+    ui_web.platformViewRegistry.registerViewFactory(_viewId, (_) => _container);
+  }
+
+  static bool _styleInjected = false;
+
+  /// Tombol ✕ disembunyikan secara default dan hanya tampil saat wadah layar penuh (CSS :fullscreen).
+  /// Dengan CSS, tampilannya tidak bergantung pada event fullscreenchange.
+  static void _injectFullscreenStyle() {
+    if (_styleInjected) return;
+    _styleInjected = true;
+    final style = html.StyleElement()
+      ..text = '.feed-yt-exit{display:none;}'
+          '.feed-yt-wrap:fullscreen .feed-yt-exit,'
+          '.feed-yt-wrap:-webkit-full-screen .feed-yt-exit{display:block;}';
+    html.document.head?.append(style);
   }
 
   @override
@@ -96,9 +152,18 @@ class _FeedYoutubePlayerState extends State<FeedYoutubePlayer> {
     setState(() => _muted = !_muted);
   }
 
+  /// Layar penuh lewat elemen iframe (dipicu tap pengguna, jadi diizinkan browser).
+  void _toggleFullscreen() {
+    if (html.document.fullscreenElement == _container) {
+      html.document.exitFullscreen();
+    } else {
+      _container.requestFullscreen();
+    }
+  }
+
   @override
   void dispose() {
-    _iframe.remove();
+    _container.remove();
     super.dispose();
   }
 
@@ -134,21 +199,47 @@ class _FeedYoutubePlayerState extends State<FeedYoutubePlayer> {
         Positioned(
           right: 8,
           bottom: 8,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _toggleMute,
-            child: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: const BoxDecoration(
-                color: Colors.black54,
-                shape: BoxShape.circle,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleFullscreen,
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.fullscreen_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              child: Icon(
-                _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                color: Colors.white,
-                size: 18,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleMute,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ],

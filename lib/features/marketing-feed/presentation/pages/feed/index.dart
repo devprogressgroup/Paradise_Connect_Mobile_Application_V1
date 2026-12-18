@@ -211,7 +211,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
               _FabChoiceTile(
                 icon: Icons.edit_square,
                 color: const Color(successColor),
-                title: 'Buat Konten',
+                title: 'Post Baru',
                 subtitle: 'Tulis postingan, polling, atau link baru',
                 onTap: () {
                   Navigator.pop(sheetContext);
