@@ -54,7 +54,7 @@ class FeedMediaView extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         placeholder: FeedMediaSkeleton(isVideo: media.isVideo),
-        revisitPlaceholder: const ColoredBox(color: Color(background2Color)),
+        revisitPlaceholder: const FeedMediaStillPlaceholder(),
         errorWidget: _placeholder(),
       );
     }

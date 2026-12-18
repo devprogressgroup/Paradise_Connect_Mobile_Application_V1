@@ -53,6 +53,11 @@ class _FameEntryTileState extends State<FameEntryTile> {
 
   bool get _hasMedia => (entry.mediaUrl ?? '').isNotEmpty;
 
+  /// Gambar kartu memakai thumbnail bila ada; layar penuh tetap memakai URL asli.
+  String get _cardImageUrl => (entry.mediaThumbUrl ?? '').isNotEmpty
+      ? entry.mediaThumbUrl!
+      : entry.mediaUrl!;
+
   /// Rasio video asli, diisi setelah video siap. Sebelum itu dipakai 16:9.
 
   // Like, dislike, komentar, dan reaksi saya. Diperbarui optimistis, lalu disamakan dengan server.
@@ -702,13 +707,24 @@ class _FameEntryTileState extends State<FameEntryTile> {
         onTap: openFullscreen,
         // Selama gambar belum tampil (unduhan atau cache), tampilkan skeleton — bukan area kosong.
         child: FeedCachedImage(
-          url: url,
+          url: _cardImageUrl,
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
           placeholder: const FeedMediaSkeleton(),
-          revisitPlaceholder: const ColoredBox(color: Color(background2Color)),
-          errorWidget: _mediaPlaceholder(),
+          revisitPlaceholder: const FeedMediaStillPlaceholder(),
+          // Thumbnail gagal (mis. 404): coba URL asli sebelum menyerah ke placeholder.
+          errorWidget: _cardImageUrl == url
+              ? _mediaPlaceholder()
+              : FeedCachedImage(
+                  url: url,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  placeholder: const FeedMediaSkeleton(),
+                  revisitPlaceholder: const FeedMediaStillPlaceholder(),
+                  errorWidget: _mediaPlaceholder(),
+                ),
         ),
       ),
     );

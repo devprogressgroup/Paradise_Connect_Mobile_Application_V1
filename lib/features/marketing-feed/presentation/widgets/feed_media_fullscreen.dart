@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:video_player/video_player.dart';
 
@@ -107,9 +108,7 @@ class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
             url: url,
             headers: _mediaHeaders(url),
             fit: BoxFit.contain,
-            placeholder: const Center(
-              child: CircularProgressIndicator(color: Colors.white),
-            ),
+            placeholder: const FeedMediaSkeleton(),
             errorWidget: _fallback(),
           )
         : null;

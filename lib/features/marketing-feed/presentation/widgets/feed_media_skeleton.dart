@@ -61,3 +61,25 @@ class _FeedMediaSkeletonState extends State<FeedMediaSkeleton>
     );
   }
 }
+
+/// Placeholder diam (tanpa animasi) untuk gambar yang sudah pernah tampil lalu dimuat ulang: warna latar
+/// dan ikon gambar di tengah, supaya tidak terlihat seperti kotak kosong dan tidak berkedip.
+class FeedMediaStillPlaceholder extends StatelessWidget {
+  final bool isVideo;
+
+  const FeedMediaStillPlaceholder({super.key, this.isVideo = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(grey10Color),
+      child: Center(
+        child: Icon(
+          isVideo ? Icons.play_circle_outline_rounded : Icons.image_outlined,
+          size: 28,
+          color: const Color(grey4Color).withValues(alpha: 0.7),
+        ),
+      ),
+    );
+  }
+}

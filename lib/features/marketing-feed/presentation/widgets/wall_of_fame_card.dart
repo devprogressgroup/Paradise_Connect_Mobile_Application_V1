@@ -212,6 +212,8 @@ class WallOfFameCard extends StatelessWidget {
       height: double.infinity,
       placeholder: photoOrInitials,
       errorWidget: photoOrInitials,
+      // Lingkaran 82 px; 240 px fisik cukup tajam di layar rapat (DPR ~3) tanpa decode penuh.
+      decodeWidth: 240,
     );
   }
 

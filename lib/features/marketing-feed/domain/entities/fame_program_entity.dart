@@ -62,6 +62,9 @@ class FameEntryEntity {
   final String? mediaType;
   final String? mediaUrl;
 
+  /// Thumbnail gambar kecil dari backend (`media.thumb_url`). Dipakai untuk kartu; layar penuh tetap [mediaUrl].
+  final String? mediaThumbUrl;
+
   /// Juara di kartu ini, sudah diurutkan menurut peringkat.
   final List<FameWinnerEntity> winners;
   final int juaraCount;
@@ -107,6 +110,7 @@ class FameEntryEntity {
     this.settings = const FeedInteractionSettings(),
     this.mediaType,
     this.mediaUrl,
+    this.mediaThumbUrl,
     this.winners = const [],
     this.juaraCount = 0,
     this.summary = '',

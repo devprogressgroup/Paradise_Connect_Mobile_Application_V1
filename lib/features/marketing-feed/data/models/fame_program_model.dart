@@ -46,6 +46,7 @@ FameEntryEntity parseFameEntry(
     settings: _fameSettings(e['allow']),
     mediaType: media?['type'] as String?,
     mediaUrl: media?['url'] as String?,
+    mediaThumbUrl: media?['thumb_url'] as String?,
     winners: winners,
     juaraCount: (e['juara_count'] as num?)?.toInt() ?? winners.length,
     summary: (e['summary'] ?? '') as String,
