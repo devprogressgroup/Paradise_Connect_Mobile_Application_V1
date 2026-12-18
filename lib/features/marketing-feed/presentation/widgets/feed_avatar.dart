@@ -110,7 +110,11 @@ class FeedAvatar extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => initialsWidget,
+        errorBuilder: (_, error, __) {
+          // Foto gagal dimuat (misalnya diblokir CORS di web): tampilkan inisial dan catat penyebabnya.
+          debugPrint('FeedAvatar gagal memuat foto $url: $error');
+          return initialsWidget;
+        },
       ),
     );
   }

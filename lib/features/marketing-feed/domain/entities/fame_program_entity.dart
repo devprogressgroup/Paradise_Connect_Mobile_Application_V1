@@ -55,6 +55,8 @@ class FameEntryEntity {
   final String? creatorPhotoUrl;
   /// ID user pembuat (0 = tidak ada profil, header tidak bisa dibuka).
   final int creatorUserId;
+  /// Izin aksi dari backend (`allow`): like, dislike, komentar, share. Default semua aktif.
+  final FeedInteractionSettings settings;
 
   /// Poster kartu (gambar atau video). Null kalau belum diunggah.
   final String? mediaType;
@@ -102,6 +104,7 @@ class FameEntryEntity {
     this.creatorBadge,
     this.creatorPhotoUrl,
     this.creatorUserId = 0,
+    this.settings = const FeedInteractionSettings(),
     this.mediaType,
     this.mediaUrl,
     this.winners = const [],

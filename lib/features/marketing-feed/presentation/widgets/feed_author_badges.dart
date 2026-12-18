@@ -8,13 +8,21 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 class FeedAuthorBadgeRow extends StatelessWidget {
   final String? badge;
   final bool onDark;
+  /// false = sembunyikan pill Winner (jabatan tetap tampil).
+  final bool showWinner;
 
-  const FeedAuthorBadgeRow({super.key, this.badge, this.onDark = false});
+  const FeedAuthorBadgeRow({
+    super.key,
+    this.badge,
+    this.onDark = false,
+    this.showWinner = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     final label = (badge ?? '').trim();
-    if (label.isEmpty && !kShowWinnerBadges) return const SizedBox.shrink();
+    final winner = showWinner && kShowWinnerBadges;
+    if (label.isEmpty && !winner) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Wrap(
@@ -42,7 +50,7 @@ class FeedAuthorBadgeRow extends StatelessWidget {
               ),
             ),
           ),
-        if (kShowWinnerBadges) const FeedWinnerBadge(),
+        if (winner) const FeedWinnerBadge(),
       ],
       ),
     );

@@ -130,8 +130,15 @@ class MyProfileCubit extends Cubit<MyProfileState> {
 
   /// Muat ulang dari halaman pertama untuk tab yang aktif. userId null = profil sendiri.
   Future<void> fetch({int? userId}) async {
+    final changedUser = _userId != userId;
     _userId = userId;
-    emit(_copy(status: MyProfileStatus.loading));
+    // Pindah ke profil orang lain: data profil dan kartu lama dikosongkan, supaya yang tampil shimmer
+    // (bukan identitas profil sebelumnya). Refresh untuk user yang sama tetap mempertahankan data.
+    emit(
+      changedUser
+          ? MyProfileState(status: MyProfileStatus.loading, tab: state.tab)
+          : _copy(status: MyProfileStatus.loading),
+    );
     await _load(page: 1, append: false);
   }
 

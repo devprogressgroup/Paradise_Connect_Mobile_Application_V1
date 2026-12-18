@@ -19,6 +19,7 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_poll_box.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_report_button.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_thumb.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
 
@@ -209,6 +210,22 @@ class FeedPostCard extends StatelessWidget {
                   const SizedBox(height: 10),
                 ],
                 _buildHeader(context),
+              ],
+            ),
+          ),
+          // Urutan kiriman: media dulu, baru caption/teks dan poll.
+          if (post.type == FeedPostType.post && post.media.isNotEmpty)
+            FeedMediaCarousel(media: post.media, post: post),
+          if (post.type == FeedPostType.poll && post.media.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+              child: FeedMediaCarousel(media: post.media, post: post),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 if (post.text.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   FeedRichText(
@@ -220,11 +237,7 @@ class FeedPostCard extends StatelessWidget {
                 ],
                 if (post.type == FeedPostType.poll && post.poll != null) ...[
                   const SizedBox(height: 10),
-                  // Satu media tampil di dalam kotak poll; lebih dari satu jadi galeri seperti kiriman biasa.
-                  if (post.media.length > 1) ...[
-                    FeedMediaCarousel(media: post.media, post: post),
-                    const SizedBox(height: 10),
-                  ],
+                  // Satu media tampil di dalam kotak poll. Galeri (lebih dari satu) tampil di atas caption.
                   FeedPollBox(
                     poll: post.poll!,
                     image: post.media.length == 1 ? post.media.first : null,
@@ -238,8 +251,6 @@ class FeedPostCard extends StatelessWidget {
               ],
             ),
           ),
-          if (post.type == FeedPostType.post && post.media.isNotEmpty)
-            FeedMediaCarousel(media: post.media, post: post),
           if (showFooter)
             Padding(
               padding: EdgeInsets.fromLTRB(
@@ -378,13 +389,17 @@ class FeedPostCard extends StatelessWidget {
 
   Widget _buildLinkCard(BuildContext context) {
     final link = post.link!;
-    final cover = post.thumbnail == null && !link.isYoutube
+    // YouTube diputar inline seperti video postingan (WebView di mobile, iframe di web).
+    final youtubeId = link.isYoutube ? youtubeVideoIdFromUrl(link.url) : null;
+    final backendCover = post.thumbnail == null && !link.isYoutube
         ? FeedLinkDefaultThumb(platform: link.platform)
         : FeedMediaView(
             media: post.thumbnail ?? FeedMediaEntity(isVideo: link.isYoutube),
           );
-    // YouTube diputar inline seperti video postingan (WebView di mobile, iframe di web).
-    final youtubeId = link.isYoutube ? youtubeVideoIdFromUrl(link.url) : null;
+    // Link YouTube biasa: thumbnail 16:9 dari YouTube (tanpa bar hitam). Shorts tetap pakai cover biasa.
+    final cover = youtubeId != null && !link.url.contains('/shorts/')
+        ? FeedYoutubeThumb(videoId: youtubeId, fallback: backendCover)
+        : backendCover;
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,

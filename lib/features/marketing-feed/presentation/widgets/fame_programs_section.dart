@@ -16,7 +16,6 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_report_button.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Satu kartu Wall of Fame di Home: kartu gelap berisi header pembuat,
@@ -216,26 +215,36 @@ class _FameEntryTileState extends State<FameEntryTile> {
       );
     }
 
+    // Aksi mengikuti izin dari backend (`allow`). Komentar tetap muncul kalau sudah ada komentar.
+    final s = entry.settings;
+    final showComment = s.allowComment || _comments > 0;
+    if (!s.allowLike && !s.allowDislike && !showComment && !s.allowShare) {
+      return const SizedBox.shrink();
+    }
     return Row(
       children: [
-        action(
-          _my == FeedReaction.like ? Icons.favorite : Icons.favorite_border,
-          '$_likes',
-          _my == FeedReaction.like,
-          () => _react(FeedReaction.like),
-          activeColor: redAccentColor,
-        ),
-        action(
-          _my == FeedReaction.dislike
-              ? Icons.thumb_down
-              : Icons.thumb_down_outlined,
-          '',
-          _my == FeedReaction.dislike,
-          () => _react(FeedReaction.dislike),
-          activeColor: orangeAccentColor,
-        ),
-        action(Icons.chat_bubble_outline, '$_comments', false, _openComments),
-        action(Icons.share_outlined, '', false, () => _share()),
+        if (s.allowLike)
+          action(
+            _my == FeedReaction.like ? Icons.favorite : Icons.favorite_border,
+            '$_likes',
+            _my == FeedReaction.like,
+            () => _react(FeedReaction.like),
+            activeColor: redAccentColor,
+          ),
+        if (s.allowDislike)
+          action(
+            _my == FeedReaction.dislike
+                ? Icons.thumb_down
+                : Icons.thumb_down_outlined,
+            '',
+            _my == FeedReaction.dislike,
+            () => _react(FeedReaction.dislike),
+            activeColor: orangeAccentColor,
+          ),
+        if (showComment)
+          action(Icons.chat_bubble_outline, '$_comments', false, _openComments),
+        if (s.allowShare)
+          action(Icons.share_outlined, '', false, () => _share()),
       ],
     );
   }
@@ -342,7 +351,8 @@ class _FameEntryTileState extends State<FameEntryTile> {
           name: entry.creatorName,
           initials: entry.creatorInitials,
           photoUrl: entry.creatorPhotoUrl,
-          showWinnerBadge: kShowWinnerBadges,
+          // Ring Winner di avatar pembuat fame disembunyikan dulu.
+          showWinnerBadge: false,
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -359,7 +369,12 @@ class _FameEntryTileState extends State<FameEntryTile> {
                   color: Color(whiteColor),
                 ),
               ),
-              FeedAuthorBadgeRow(badge: entry.creatorBadge, onDark: true),
+              // Pill Winner disembunyikan dulu; jabatan tetap tampil.
+              FeedAuthorBadgeRow(
+                badge: entry.creatorBadge,
+                onDark: true,
+                showWinner: false,
+              ),
               if (when.isNotEmpty)
                 Text(
                   when,

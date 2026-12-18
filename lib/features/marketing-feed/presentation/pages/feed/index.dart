@@ -222,7 +222,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
               _FabChoiceTile(
                 icon: Icons.folder_open_rounded,
                 color: const Color(primaryColor),
-                title: isApprover ? 'Kelola Kiriman' : 'Kiriman Saya',
+                title: 'Kelola Feeds',
                 subtitle: isApprover
                     ? 'Tinjau, ubah, dan atur tayang kiriman'
                     : 'Lihat dan ubah kiriman Anda',
@@ -642,7 +642,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
         onPressed: _onFabTap,
         backgroundColor: const Color(primaryColor),
         shape: const CircleBorder(),
-        child: const Icon(Icons.add, size: 28, color: Color(whiteColor)),
+        child: const Icon(Icons.grid_view_rounded, size: 24, color: Color(whiteColor)),
       ),
     );
   }

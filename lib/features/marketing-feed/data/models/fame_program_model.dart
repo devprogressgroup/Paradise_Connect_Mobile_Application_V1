@@ -43,6 +43,7 @@ FameEntryEntity parseFameEntry(
     creatorBadge: creator['badge'] as String?,
     creatorPhotoUrl: creator['photo_url'] as String?,
     creatorUserId: _asInt(creator['id'] ?? creator['user_id']),
+    settings: _fameSettings(e['allow']),
     mediaType: media?['type'] as String?,
     mediaUrl: media?['url'] as String?,
     winners: winners,
@@ -88,3 +89,23 @@ List<FameProgramEntity> parseFamePrograms(List<dynamic> items) {
 }
 
 int _asInt(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ""}') ?? 0;
+
+/// Izin aksi fame. Backend mengirim `allow` dengan nilai 1/0 (bukan true/false). Kalau tidak ada, default aktif.
+FeedInteractionSettings _fameSettings(Object? raw) {
+  if (raw is! Map) return const FeedInteractionSettings();
+  bool flag(String key) {
+    final v = raw[key];
+    if (v is bool) return v;
+    if (v is num) return v != 0;
+    if (v is String) return v == '1' || v.toLowerCase() == 'true';
+    return true;
+  }
+
+  return FeedInteractionSettings(
+    allowLike: flag('like'),
+    allowDislike: flag('dislike'),
+    allowComment: flag('comment'),
+    allowReply: flag('reply'),
+    allowShare: flag('share'),
+  );
+}

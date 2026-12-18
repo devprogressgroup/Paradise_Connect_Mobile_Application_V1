@@ -292,7 +292,7 @@ class FeedAuthorTag extends StatelessWidget {
           photoUrl: author.photoUrl,
           isModerator: author.isModerator,
           size: 18,
-          showWinnerBadge: kShowWinnerBadges,
+          // showWinnerBadge: kShowWinnerBadges,
         ),
         const SizedBox(width: 6),
         Flexible(
@@ -310,7 +310,7 @@ class FeedAuthorTag extends StatelessWidget {
                   color: Color(grey1Color),
                 ),
               ),
-              FeedAuthorBadgeRow(badge: author.badge),
+              // FeedAuthorBadgeRow(badge: author.badge),
             ],
           ),
         ),
