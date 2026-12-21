@@ -33,6 +33,9 @@ class FeedMediaEntity extends Equatable {
   final int? width;
   final int? height;
 
+  /// Thumbnail kecil dari backend (`thumb_url`) untuk kartu dan grid. Layar penuh tetap memakai [url].
+  final String? thumbUrl;
+
   /// Isi file yang baru dipilih dari galeri (belum ter-upload) — dipakai untuk preview lokal.
   final Uint8List? bytes;
   final String? fileName;
@@ -45,6 +48,7 @@ class FeedMediaEntity extends Equatable {
     this.isVideo = false,
     this.width,
     this.height,
+    this.thumbUrl,
     this.bytes,
     this.fileName,
     this.filePath,
@@ -58,6 +62,7 @@ class FeedMediaEntity extends Equatable {
     isVideo,
     width,
     height,
+    thumbUrl,
     bytes,
     fileName,
     filePath,

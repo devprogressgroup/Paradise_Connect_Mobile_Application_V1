@@ -1,3 +1,5 @@
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_author_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 
 /// Profil sales di Marketing Feed: identitas, hitungan kiriman tayang, suka, komentar,
@@ -7,6 +9,9 @@ class MyProfileEntity {
   final String name;
   final String initials;
   final String? photoUrl;
+
+  /// Status winner profil (`user.winner`). Null = bukan pemenang.
+  final FeedAuthorWinner? winner;
   final String subtitle;
   final int postCount;
   final int likeCount;
@@ -20,6 +25,9 @@ class MyProfileEntity {
 
   /// Kartu untuk halaman [currentPage] pada tab [tab] (format sama dengan feed Home).
   final List<FeedPostEntity> items;
+
+  /// Pencapaian (tab achievements): kartu fame dengan bentuk sama seperti daftar Feeds. Kosong untuk tab lain.
+  final List<FameListCardEntity> achievements;
   final int currentPage;
   final int total;
   final bool hasMore;
@@ -29,6 +37,7 @@ class MyProfileEntity {
     required this.name,
     required this.initials,
     this.photoUrl,
+    this.winner,
     required this.subtitle,
     required this.postCount,
     required this.likeCount,
@@ -36,8 +45,12 @@ class MyProfileEntity {
     this.tab = 'semua',
     this.counts = const {},
     this.items = const [],
+    this.achievements = const [],
     this.currentPage = 1,
     this.total = 0,
     this.hasMore = false,
   });
+
+  /// Ring dan badge winner tampil hanya kalau status winner aktif.
+  bool get isActiveWinner => winner?.active ?? false;
 }

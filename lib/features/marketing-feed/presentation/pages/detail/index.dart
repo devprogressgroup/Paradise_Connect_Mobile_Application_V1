@@ -22,7 +22,7 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 
 /// Kartu daftar Feeds dipetakan ke bentuk kartu Home (gelap) yang dipakai [FameEntryTile].
 /// Like dan komentar tidak ada di data daftar, jadi kartu ini ditampilkan tanpa baris aksi.
-FameEntryEntity _fameEntryOf(FameListCardEntity c) {
+FameEntryEntity fameEntryFromCard(FameListCardEntity c) {
   final author = c.author;
   final winners = [
     for (final w in c.winners)
@@ -764,7 +764,7 @@ class _FeedPostDetailPageState extends State<FeedPostDetailPage> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          FameEntryTile(entry: _fameEntryOf(fame), showActions: false),
+          FameEntryTile(entry: fameEntryFromCard(fame), showActions: false),
           if (PermissionsHelper.canApproveMarketingFeed) ...[
             const SizedBox(height: 12),
             _fameActionCard(fame),

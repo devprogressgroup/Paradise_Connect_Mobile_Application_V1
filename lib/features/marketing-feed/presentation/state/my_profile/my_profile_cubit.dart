@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/my_profile_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/usecases/get_my_profile_usecase.dart';
@@ -12,7 +13,8 @@ enum MyProfileStatus { initial, loading, loaded, error }
 enum ProfileTab {
   semua('Semua', 'semua'),
   tautan('Tautan', 'tautan'),
-  reels('Foto & Video', 'reels');
+  reels('Foto & Video', 'reels'),
+  achievements('Achievements', 'achievements');
 
   final String label;
   final String api;
@@ -28,6 +30,9 @@ class MyProfileState {
 
   /// Kartu dari semua halaman yang sudah dimuat untuk [tab] ini.
   final List<FeedPostEntity> items;
+
+  /// Pencapaian dari semua halaman yang sudah dimuat (hanya untuk tab achievements).
+  final List<FameListCardEntity> achievements;
   final int page;
   final bool hasMore;
   final bool loadingMore;
@@ -38,6 +43,7 @@ class MyProfileState {
     this.profile,
     this.tab = ProfileTab.semua,
     this.items = const [],
+    this.achievements = const [],
     this.page = 1,
     this.hasMore = false,
     this.loadingMore = false,
@@ -150,6 +156,7 @@ class MyProfileCubit extends Cubit<MyProfileState> {
         status: MyProfileStatus.loading,
         tab: tab,
         items: const [],
+        achievements: const [],
         page: 1,
         hasMore: false,
       ),
@@ -189,6 +196,9 @@ class MyProfileCubit extends Cubit<MyProfileState> {
           status: MyProfileStatus.loaded,
           profile: data,
           items: append ? [...state.items, ...data.items] : data.items,
+          achievements: append
+              ? [...state.achievements, ...data.achievements]
+              : data.achievements,
           page: data.currentPage,
           hasMore: data.hasMore,
           loadingMore: false,
@@ -204,6 +214,7 @@ class MyProfileCubit extends Cubit<MyProfileState> {
     MyProfileEntity? profile,
     ProfileTab? tab,
     List<FeedPostEntity>? items,
+    List<FameListCardEntity>? achievements,
     int? page,
     bool? hasMore,
     bool? loadingMore,
@@ -214,6 +225,7 @@ class MyProfileCubit extends Cubit<MyProfileState> {
       profile: profile ?? state.profile,
       tab: tab ?? state.tab,
       items: items ?? state.items,
+      achievements: achievements ?? state.achievements,
       page: page ?? state.page,
       hasMore: hasMore ?? state.hasMore,
       loadingMore: loadingMore ?? state.loadingMore,

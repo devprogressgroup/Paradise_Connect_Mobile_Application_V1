@@ -5,11 +5,14 @@ const bool kShowWinnerBadges = true;
 
 /// Badge "Winner" berwarna emas dengan ikon piala (dipakai di feed dan Wall of Fame).
 class FeedWinnerBadge extends StatelessWidget {
-  const FeedWinnerBadge();
+  /// Dipanggil saat badge ditap (mis. membuka detail winner). Null = tidak bisa ditap.
+  final VoidCallback? onTap;
+
+  const FeedWinnerBadge({super.key, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final pill = Container(
       padding: const EdgeInsets.fromLTRB(7, 2, 9, 2),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -35,6 +38,12 @@ class FeedWinnerBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return pill;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: pill,
     );
   }
 }

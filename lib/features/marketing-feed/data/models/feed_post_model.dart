@@ -29,6 +29,7 @@ class FeedMediaModel extends FeedMediaEntity {
     super.isVideo,
     super.width,
     super.height,
+    super.thumbUrl,
     super.bytes,
     super.fileName,
     super.filePath,
@@ -42,6 +43,7 @@ class FeedMediaModel extends FeedMediaEntity {
       isVideo: json['type'] == 'video',
       width: json['width'] as int?,
       height: json['height'] as int?,
+      thumbUrl: json['thumb_url'] as String?,
     );
   }
 

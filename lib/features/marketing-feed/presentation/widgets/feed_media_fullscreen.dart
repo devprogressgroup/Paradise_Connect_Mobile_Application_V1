@@ -108,7 +108,15 @@ class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
             url: url,
             headers: _mediaHeaders(url),
             fit: BoxFit.contain,
-            placeholder: const FeedMediaSkeleton(),
+            // Thumbnail (kalau ada) tampil sebagai preview selagi file asli dimuat.
+            placeholder: (m.thumbUrl ?? '').isNotEmpty
+                ? FeedCachedImage(
+                    url: m.thumbUrl!,
+                    fit: BoxFit.contain,
+                    placeholder: const FeedMediaSkeleton(),
+                    errorWidget: const FeedMediaSkeleton(),
+                  )
+                : const FeedMediaSkeleton(),
             errorWidget: _fallback(),
           )
         : null;

@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/utils/widget/shimmer_loading.dart';
 import 'package:progress_group/core/utils/widget/custom_header.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_author_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/my_profile_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/my_profile/my_profile_cubit.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_sheet.dart';
+import 'package:progress_group/features/marketing-feed/presentation/pages/detail/index.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/my-profile/reel_list_page.dart';
@@ -74,7 +81,7 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
                       controller: _scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
-                        SliverToBoxAdapter(child: _header(profile)),
+                        SliverToBoxAdapter(child: _header(context, profile)),
                         SliverToBoxAdapter(child: _stats(profile)),
                         const SliverToBoxAdapter(child: SizedBox(height: 10)),
                         SliverToBoxAdapter(
@@ -120,7 +127,9 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
 
   /// Isi tab yang aktif. Halaman pertama sedang dimuat = spinner; gagal dan kosong = pesan.
   List<Widget> _content(BuildContext context, MyProfileState state) {
-    if (state.items.isEmpty) {
+    final isAchievements = state.tab == ProfileTab.achievements;
+    final isEmpty = isAchievements ? state.achievements.isEmpty : state.items.isEmpty;
+    if (isEmpty) {
       if (state.status == MyProfileStatus.loading) {
         return [SliverToBoxAdapter(child: buildPostFeedShimmer())];
       }
@@ -158,6 +167,34 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
                 _emptyText(state.tab),
                 style: const TextStyle(color: Color(grey2Color)),
               ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    if (isAchievements) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, i) {
+                final card = state.achievements[i];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: GestureDetector(
+                    onTap: () => context.pushNamed('marketingFeedDetail', extra: card),
+                    child: FameEntryTile(
+                      key: ValueKey('achievement-${card.id}'),
+                      entry: fameEntryFromCard(card),
+                      showActions: false,
+                      canReport: false,
+                    ),
+                  ),
+                );
+              },
+              childCount: state.achievements.length,
             ),
           ),
         ),
@@ -202,6 +239,8 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
         return 'Belum ada reel';
       case ProfileTab.tautan:
         return 'Belum ada tautan';
+      case ProfileTab.achievements:
+        return 'Belum ada achievement';
     }
   }
 
@@ -318,7 +357,7 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
     return FeedMediaView(media: media, compact: true);
   }
 
-  Widget _header(MyProfileEntity p) {
+  Widget _header(BuildContext context, MyProfileEntity p) {
     return Container(
       color: Color(whiteColor),
       child: Padding(
@@ -330,12 +369,29 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
               initials: p.initials,
               photoUrl: p.photoUrl,
               size: 96,
+              showWinnerBadge: kShowWinnerBadges && p.isActiveWinner,
             ),
             const SizedBox(height: 12),
             Text(
               p.name,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+            if (p.isActiveWinner) ...[
+              const SizedBox(height: 6),
+              FeedAuthorBadgeRow(
+                showWinner: true,
+                onWinnerTap: () => showFeedWinnerSheet(
+                  context,
+                  FeedAuthorEntity(
+                    id: p.id,
+                    name: p.name,
+                    initials: p.initials,
+                    photoUrl: p.photoUrl,
+                    winner: p.winner,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

@@ -11,6 +11,7 @@ import 'package:progress_group/features/marketing-feed/presentation/state/market
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_state.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_player.dart';
@@ -105,7 +106,7 @@ class _FeedYoutubeWatchPageState extends State<FeedYoutubeWatchPage> {
                 photoUrl: author.photoUrl,
                 isModerator: author.isModerator,
                 size: 72,
-                // showWinnerBadge: kShowWinnerBadges,
+                showWinnerBadge: kShowWinnerBadges && author.isActiveWinner,
               ),
               const SizedBox(height: 12),
               Text(
@@ -114,7 +115,11 @@ class _FeedYoutubeWatchPageState extends State<FeedYoutubeWatchPage> {
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
-              // FeedAuthorBadgeRow(badge: author.badge),
+              FeedAuthorBadgeRow(
+                badge: author.badge,
+                showWinner: author.isActiveWinner,
+                onWinnerTap: () => showFeedWinnerSheet(context, author),
+              ),
               const SizedBox(height: 16),
               const Divider(height: 1),
               const SizedBox(height: 12),
@@ -204,7 +209,7 @@ class _FeedYoutubeWatchPageState extends State<FeedYoutubeWatchPage> {
                       photoUrl: author.photoUrl,
                       isModerator: author.isModerator,
                       size: 36,
-                      // showWinnerBadge: kShowWinnerBadges,
+                      showWinnerBadge: kShowWinnerBadges && author.isActiveWinner,
                     ),
                     const SizedBox(width: 10),
                     Flexible(

@@ -708,6 +708,7 @@ class _FameEntryTileState extends State<FameEntryTile> {
         // Selama gambar belum tampil (unduhan atau cache), tampilkan skeleton — bukan area kosong.
         child: FeedCachedImage(
           url: _cardImageUrl,
+          decodeWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round(),
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
@@ -718,6 +719,8 @@ class _FameEntryTileState extends State<FameEntryTile> {
               ? _mediaPlaceholder()
               : FeedCachedImage(
                   url: url,
+                  // Fallback ke file asli tetap di-decode sebatas lebar layar (jangan penuh).
+                  decodeWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round(),
                   width: double.infinity,
                   height: double.infinity,
                   fit: BoxFit.cover,

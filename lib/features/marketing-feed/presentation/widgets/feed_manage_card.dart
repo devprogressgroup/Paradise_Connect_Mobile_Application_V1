@@ -7,6 +7,7 @@ import 'package:progress_group/features/marketing-feed/domain/entities/feed_list
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_link_default_thumb.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
@@ -292,7 +293,7 @@ class FeedAuthorTag extends StatelessWidget {
           photoUrl: author.photoUrl,
           isModerator: author.isModerator,
           size: 18,
-          // showWinnerBadge: kShowWinnerBadges,
+          showWinnerBadge: kShowWinnerBadges && author.isActiveWinner,
         ),
         const SizedBox(width: 6),
         Flexible(
@@ -310,7 +311,11 @@ class FeedAuthorTag extends StatelessWidget {
                   color: Color(grey1Color),
                 ),
               ),
-              // FeedAuthorBadgeRow(badge: author.badge),
+              FeedAuthorBadgeRow(
+                badge: author.badge,
+                showWinner: author.isActiveWinner,
+                onWinnerTap: () => showFeedWinnerSheet(context, author),
+              ),
             ],
           ),
         ),

@@ -21,6 +21,7 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_author_badges.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_youtube_thumb.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_badge.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
 
 /// Posisi global sebuah widget (untuk sharePositionOrigin). Null kalau belum dirender.
@@ -314,7 +315,8 @@ class FeedPostCard extends StatelessWidget {
                   initials: author.initials,
                   photoUrl: author.photoUrl,
                   isModerator: author.isModerator,
-                  // showWinnerBadge: kShowWinnerBadges,
+                  // Ring winner hanya jika status winner author aktif (dari backend).
+                  showWinnerBadge: kShowWinnerBadges && author.isActiveWinner,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -330,7 +332,11 @@ class FeedPostCard extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      // FeedAuthorBadgeRow(badge: author.badge),
+                      FeedAuthorBadgeRow(
+                        badge: author.badge,
+                        showWinner: author.isActiveWinner,
+                        onWinnerTap: () => showFeedWinnerSheet(context, author),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         subtitle,

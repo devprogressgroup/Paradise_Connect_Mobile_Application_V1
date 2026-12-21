@@ -9,6 +9,7 @@ class FeedAuthorModel extends FeedAuthorEntity {
     super.subtitle,
     super.photoUrl,
     super.isOfficial,
+    super.winner,
   });
 
   factory FeedAuthorModel.fromJson(Map<String, dynamic> json) {
@@ -23,6 +24,25 @@ class FeedAuthorModel extends FeedAuthorEntity {
       subtitle: badge,
       photoUrl: json['photo_url'] as String?,
       isOfficial: json['is_official'] == true || json['is_moderator'] == true,
+      winner: winnerFromJson(json['winner']),
+    );
+  }
+
+  /// Parser `winner` (dipakai author di feed dan `user` di respons profil).
+  static FeedAuthorWinner? winnerFromJson(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    DateTime? parse(Object? v) => v is String ? DateTime.tryParse(v) : null;
+    final media = raw['media'];
+    return FeedAuthorWinner(
+      userId: (raw['user_id'] as num?)?.toInt() ?? 0,
+      active: raw['active'] == true || raw['active'] == 1,
+      category: (raw['category'] ?? '').toString(),
+      mediaUrl: media is Map ? media['url'] as String? : null,
+      mediaThumbUrl: media is Map ? media['thumb_url'] as String? : null,
+      rank: (raw['rank'] ?? '').toString(),
+      program: (raw['program'] ?? '').toString(),
+      periodStart: parse(raw['period_start']),
+      periodEnd: parse(raw['period_end']),
     );
   }
 

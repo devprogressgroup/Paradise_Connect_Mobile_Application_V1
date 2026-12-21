@@ -49,8 +49,11 @@ class FeedMediaView extends StatelessWidget {
     }
 
     if (!media.isVideo && url != null && url.isNotEmpty) {
+      // Decode sebatas lebar layar (fisik). Tanpa ini foto 8000 px di-decode penuh (~144 MB per gambar).
+      final screenPx = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
       return FeedCachedImage(
         url: url,
+        decodeWidth: screenPx,
         width: double.infinity,
         height: double.infinity,
         placeholder: FeedMediaSkeleton(isVideo: media.isVideo),

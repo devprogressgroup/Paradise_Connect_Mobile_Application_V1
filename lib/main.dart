@@ -263,8 +263,9 @@ void main() async {
     // and don't get re-fetched from Google Drive every time they scroll back into view.
     // Left untouched on web/PWA — iOS Safari has previously killed this app's tab under
     // memory pressure on the attendance page (see project_attendance_crash memory note).
-    PaintingBinding.instance.imageCache.maximumSize = 2000;
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20;
+    // Diturunkan dari 2000 / 200MB: uji force close di perangkat Android 3.7GB (tekanan memori sistem).
+    PaintingBinding.instance.imageCache.maximumSize = 500;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 80 << 20;
   }
 
   if (kIsWeb) {

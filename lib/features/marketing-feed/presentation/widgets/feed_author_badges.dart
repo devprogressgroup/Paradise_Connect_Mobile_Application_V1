@@ -10,12 +10,15 @@ class FeedAuthorBadgeRow extends StatelessWidget {
   final bool onDark;
   /// false = sembunyikan pill Winner (jabatan tetap tampil).
   final bool showWinner;
+  /// Dipanggil saat pill Winner ditap (mis. membuka detail winner).
+  final VoidCallback? onWinnerTap;
 
   const FeedAuthorBadgeRow({
     super.key,
     this.badge,
     this.onDark = false,
     this.showWinner = true,
+    this.onWinnerTap,
   });
 
   @override
@@ -50,7 +53,7 @@ class FeedAuthorBadgeRow extends StatelessWidget {
               ),
             ),
           ),
-        if (winner) const FeedWinnerBadge(),
+        if (winner) FeedWinnerBadge(onTap: onWinnerTap),
       ],
       ),
     );
