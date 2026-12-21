@@ -11,8 +11,17 @@ final CacheManager feedImageCacheManager = CacheManager(
     stalePeriod: const Duration(days: 30),
     maxNrOfCacheObjects: 300,
     repo: JsonCacheInfoRepository(databaseName: 'feedMediaCache'),
+    fileService: _LimitedHttpFileService(),
   ),
 );
+
+/// Batasi unduhan gambar yang berjalan bersamaan. Default flutter_cache_manager 10; saat scroll cepat,
+/// puluhan file asli (belasan MB) diunduh sekaligus dan memakan memori sampai aplikasi dimatikan sistem.
+class _LimitedHttpFileService extends HttpFileService {
+  _LimitedHttpFileService() {
+    concurrentFetches = 3;
+  }
+}
 
 /// Foto media feed dan Wall of Fame dengan cache disk. Saat halaman dibuka lagi, gambar diambil dari cache
 /// dan tidak diunduh ulang.

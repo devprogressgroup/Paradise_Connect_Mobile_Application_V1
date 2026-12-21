@@ -8,8 +8,15 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 class FeedYoutubeThumb extends StatelessWidget {
   final String videoId;
   final Widget fallback;
+  /// Lebar decode (piksel). Dipakai di grid agar thumbnail 1280 px tidak di-decode penuh per tile.
+  final int? decodeWidth;
 
-  const FeedYoutubeThumb({super.key, required this.videoId, required this.fallback});
+  const FeedYoutubeThumb({
+    super.key,
+    required this.videoId,
+    required this.fallback,
+    this.decodeWidth,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -20,12 +27,14 @@ class FeedYoutubeThumb extends StatelessWidget {
       width: double.infinity,
       height: double.infinity,
       fit: BoxFit.cover,
+      decodeWidth: decodeWidth,
       placeholder: const FeedMediaSkeleton(isVideo: true),
       errorWidget: FeedCachedImage(
         url: medium,
         width: double.infinity,
         height: double.infinity,
         fit: BoxFit.cover,
+        decodeWidth: decodeWidth,
         placeholder: const FeedMediaSkeleton(isVideo: true),
         errorWidget: fallback,
       ),

@@ -25,6 +25,8 @@ import 'package:progress_group/features/marketing-feed/presentation/state/feed_r
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_state.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_grid_tile.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
@@ -263,12 +265,16 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     FeedShare.sharePost(context, post, origin: origin);
   }
 
+  /// false = tampilan daftar (default), true = grid gaya Explore Instagram.
+  bool _gridView = false;
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       child: Column(
         children: [
           _buildHeader(),
+          _buildViewToggle(),
           Expanded(
             child: Stack(
               children: [
@@ -540,6 +546,8 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     ];
 
 
+    if (_gridView) return _buildGrid(state, postById, fameById);
+
     return ListView.separated(
       controller: _scrollController,
       // Wajib supaya tarik-refresh tetap jalan walau isinya belum bisa di-scroll.
@@ -548,6 +556,125 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
       itemCount: children.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (_, i) => children[i],
+    );
+  }
+
+  /// Pilihan tampilan list/grid di bawah header.
+  Widget _buildViewToggle() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          IconButton(
+            tooltip: 'Tampilan daftar',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.view_agenda_outlined,
+              color: _gridView ? null : const Color(primaryColor),
+            ),
+            onPressed: () => setState(() => _gridView = false),
+          ),
+          IconButton(
+            tooltip: 'Tampilan grid',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.grid_on_rounded,
+              color: _gridView ? const Color(primaryColor) : null,
+            ),
+            onPressed: () => setState(() => _gridView = true),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Tampilan grid. Urutan sama dengan list (homeOrder dari server). Kiriman dibuka ke halaman detail,
+  /// Wall of Fame membuka media-nya di layar penuh.
+  Widget _buildGrid(
+    MarketingFeedState state,
+    Map<int, FeedPostEntity> postById,
+    Map<int, FameEntryEntity> fameById,
+  ) {
+    final refs = [
+      for (final ref in state.homeOrder)
+        if ((ref.type == 'post' && postById[ref.id] != null) ||
+            (ref.type == 'fame' && fameById[ref.id] != null))
+          ref,
+    ];
+
+    return CustomScrollView(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              children: [
+                ProgressFunnelCard(
+                  funnel: state.funnel,
+                  onOpenReport: () => context.pushNamed('report'),
+                ),
+                if (state.homeOrder.isEmpty) _buildFeedStatus(state),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(2, 12, 2, 92),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 2,
+              crossAxisSpacing: 2,
+            ),
+            itemCount: refs.length,
+            itemBuilder: (_, i) {
+              final ref = refs[i];
+              if (ref.type == 'post') {
+                final post = postById[ref.id]!;
+                return FeedPostGridTile(
+                  key: ValueKey('grid-post-${post.id}'),
+                  post: post,
+                  onTap: () => context.pushNamed(
+                    'marketingFeedDetail',
+                    queryParameters: {'feed_post_id': post.id.toString()},
+                  ),
+                );
+              }
+              final fame = fameById[ref.id]!;
+              return FeedFameGridTile(
+                key: ValueKey('grid-fame-${fame.id}'),
+                fame: fame,
+                onTap: () => _openFameMedia(fame),
+              );
+            },
+          ),
+        ),
+        if (state.hasMore && state.posts.isNotEmpty)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openFameMedia(FameEntryEntity fame) {
+    final url = fame.mediaUrl;
+    if (url == null || url.isEmpty) return;
+    openFeedMediaFullscreen(
+      context,
+      media: [FeedMediaEntity(url: url, isVideo: fame.mediaType == 'video')],
     );
   }
 
