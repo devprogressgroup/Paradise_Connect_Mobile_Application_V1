@@ -14,7 +14,7 @@ enum ProfileTab {
   semua('Semua', 'semua'),
   tautan('Tautan', 'tautan'),
   reels('Foto & Video', 'reels'),
-  achievements('Achievements', 'achievements');
+  achievements('Prestasi', 'achievements');
 
   final String label;
   final String api;

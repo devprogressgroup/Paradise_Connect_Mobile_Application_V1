@@ -188,7 +188,6 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
                     child: FameEntryTile(
                       key: ValueKey('achievement-${card.id}'),
                       entry: fameEntryFromCard(card),
-                      showActions: false,
                       canReport: false,
                     ),
                   ),

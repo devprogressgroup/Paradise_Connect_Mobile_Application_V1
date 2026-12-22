@@ -63,6 +63,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
   late final TextEditingController _channelController;
   late final TextEditingController _titleController;
   late final TextEditingController _descController;
+  late final TextEditingController _captionShareController;
   late String _platform;
   FeedMediaEntity? _thumbnail;
   late FeedInteractionSettings _settings;
@@ -81,6 +82,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     _channelController = TextEditingController(text: link?.channel ?? '');
     _titleController = TextEditingController(text: link?.title ?? '');
     _descController = TextEditingController(text: link?.description ?? '');
+    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
     // Hanya thumbnail hasil upload (punya id). Thumbnail YouTube otomatis dari backend (id null) diabaikan.
     final uploaded = post?.media.where((m) => m.id != null);
     _thumbnail = (uploaded?.isNotEmpty ?? false) ? uploaded!.first : null;
@@ -107,6 +109,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     _channelController.dispose();
     _titleController.dispose();
     _descController.dispose();
+    _captionShareController.dispose();
     super.dispose();
   }
 
@@ -154,6 +157,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
       SaveFeedPostParams(
         postId: widget.post?.id,
         type: FeedPostType.link,
+        captionShare: _captionShareController.text.trim(),
         media: media,
         linkPlatform: _platform,
         linkUrl: url,
@@ -322,7 +326,10 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
         FeedTownshipField(
           townshipId: _townshipId,
           onChanged: (id) => setState(() => _townshipId = id),
+          townships: feedModeratorTownshipOptions,
         ),
+        const SizedBox(height: 12),
+        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

@@ -48,6 +48,9 @@ class FameListCardEntity {
   final String program;
   final String? periode;
   final String? caption;
+
+  /// Caption khusus saat dibagikan (`caption_share`). Null/kosong = pakai [caption].
+  final String? captionShare;
   final String status; // draft | scheduled | published
   final DateTime? publishAt;
   final DateTime? submittedAt;
@@ -69,15 +72,30 @@ class FameListCardEntity {
   /// Daftar laporan terbuka beserta pelapor (dipakai di detail kartu, untuk approver).
   final List<FeedReportNote> reports;
 
+  /// Izin aksi (like, dislike, komentar, reply, share) dari backend (`allow`). Default semua aktif, sama seperti Home.
+  final FeedInteractionSettings settings;
+
+  /// Hitungan dan reaksi saya (`counts`, `my_reaction`). Default 0 / none kalau respons daftar tidak membawanya.
+  final int likeCount;
+  final int dislikeCount;
+  final int commentCount;
+  final FeedReaction myReaction;
+
   const FameListCardEntity({
     this.reportCount = 0,
     this.myReport = false,
     this.reports = const [],
+    this.settings = const FeedInteractionSettings(),
+    this.likeCount = 0,
+    this.dislikeCount = 0,
+    this.commentCount = 0,
+    this.myReaction = FeedReaction.none,
     required this.id,
     required this.kategori,
     required this.program,
     this.periode,
     this.caption,
+    this.captionShare,
     required this.status,
     this.publishAt,
     this.submittedAt,

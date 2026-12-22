@@ -3,6 +3,7 @@ import 'package:progress_group/features/marketing-feed/domain/entities/my_profil
 import 'package:dartz/dartz.dart';
 import 'package:progress_group/core/network/marketing_feed_exception.dart';
 import 'package:progress_group/features/marketing-feed/data/datasources/marketing_feed_remote_datasource.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
@@ -42,6 +43,22 @@ abstract class MarketingFeedRepository {
   Future<Either<MarketingFeedException, FeedPostEntity>> shareMoment(
     ShareFeedMomentParams params,
   );
+  /// Izin audience dan posting atas nama dari me/abilities.
+  Future<Either<MarketingFeedException, FeedAbilities>> getAbilities();
+  /// Pilihan audience: township, tim, subtree (pohon), dan user. Lihat docs/marketing-feed-audience-api-contract.md.
+  Future<Either<MarketingFeedException, List<FeedAudienceOption>>> getAudienceTownships({String? q});
+  Future<Either<MarketingFeedException, List<FeedAudienceOption>>> getAudienceTeams({int? townshipId, String? q});
+  Future<Either<MarketingFeedException, List<FeedAudienceTreeNode>>> getAudienceSubtreeRoots({
+    int? townshipId,
+    int? teamId,
+    String? q,
+  });
+  Future<Either<MarketingFeedException, List<FeedAudienceOption>>> getAudienceUsers({
+    int? townshipId,
+    int? teamId,
+    int? subtreeRootId,
+    String? q,
+  });
   Future<Either<String, FeedPageEntity>> getMySubmissions({
     int page,
     int perPage,
@@ -78,6 +95,7 @@ abstract class MarketingFeedRepository {
   Future<Either<String, FameAccessEntity>> getFameAccess();
   Future<Either<String, List<FameManageProgramEntity>>> getFameManage();
   Future<Either<String, List<FameCandidateEntity>>> getFameCandidates();
+  Future<Either<String, List<FameKategoriOption>>> getFameKategori();
 
   // Wall of Fame: like/dislike dan komentar kartu (sama seperti kiriman biasa).
   Future<Either<String, PostReactionResult>> reactFameCard(

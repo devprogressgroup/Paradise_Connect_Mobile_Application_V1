@@ -200,6 +200,7 @@ class FeedPostModel extends FeedPostEntity {
     required super.author,
     super.township,
     super.text,
+    super.captionShare,
     super.label,
     super.project,
     super.media,
@@ -294,6 +295,7 @@ class FeedPostModel extends FeedPostEntity {
       ),
       township: township != null ? FeedTownshipModel.fromJson(township) : null,
       text: json['text'] as String? ?? '',
+      captionShare: json['caption_share'] as String?,
       label: json['label'] as String?,
       project: json['project'] as String?,
       media: (json['media'] as List<dynamic>? ?? const [])

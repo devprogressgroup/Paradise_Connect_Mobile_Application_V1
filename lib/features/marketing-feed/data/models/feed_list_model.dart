@@ -1,6 +1,8 @@
 import 'package:progress_group/core/utils/helpers/date_helper.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_author_model.dart';
+import 'package:progress_group/features/marketing-feed/data/models/fame_program_model.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_post_model.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_report_entity.dart';
@@ -44,12 +46,22 @@ FameListCardEntity _parseFameCard(Map<String, dynamic> raw) {
     program: (raw['program'] ?? '') as String,
     periode: raw['periode'] as String?,
     caption: raw['caption'] as String?,
+    captionShare: raw['caption_share'] as String?,
     reportCount: (raw['report_count'] as num?)?.toInt() ?? 0,
     myReport: raw['my_report'] == true,
     reports: [
       for (final r in (raw['reports'] as List? ?? const []))
         _parseReportNote(Map<String, dynamic>.from(r as Map)),
     ],
+    settings: fameSettingsFromJson(raw['allow']),
+    likeCount: ((raw['counts'] as Map?)?['likes'] as num?)?.toInt() ?? 0,
+    dislikeCount: ((raw['counts'] as Map?)?['dislikes'] as num?)?.toInt() ?? 0,
+    commentCount: ((raw['counts'] as Map?)?['comments'] as num?)?.toInt() ?? 0,
+    myReaction: switch (raw['my_reaction'] as String?) {
+      'like' => FeedReaction.like,
+      'dislike' => FeedReaction.dislike,
+      _ => FeedReaction.none,
+    },
     status: (raw['status'] ?? 'draft') as String,
     publishAt: _date(raw['publish_at']),
     submittedAt: _date(raw['submitted_at']),

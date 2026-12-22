@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'core/utils/web_splash.dart' as web_splash;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -207,6 +208,7 @@ import 'features/landing-page/data/repositories/landing_page_repository_impl.dar
 import 'features/landing-page/domain/usecases/get_landing_page_url_usecase.dart';
 import 'features/landing-page/presentation/state/landing_page_cubit.dart';
 import 'features/marketing-feed/data/datasources/marketing_feed_remote_datasource.dart';
+import 'features/marketing-feed/presentation/state/feed_audience/feed_audience_lookup.dart';
 import 'features/marketing-feed/presentation/state/feed_live/feed_live_stats.dart';
 import 'features/marketing-feed/presentation/state/feed_list/feed_list_cubit.dart';
 import 'features/marketing-feed/domain/repositories/marketing_feed_repository_impl.dart';
@@ -345,6 +347,12 @@ void main() async {
       statusBarBrightness: Brightness.light,
     ),
   );
+
+  if (kIsWeb) {
+    // Splash HTML (#splash di web/index.html) tidak pernah dihapus karena removeSplashFromWeb()
+    // tidak dipanggil dari mana pun. Hapus setelah frame pertama Flutter tampil.
+    WidgetsBinding.instance.addPostFrameCallback((_) => web_splash.removeWebSplash());
+  }
 
   runApp(MyApp(prefs: prefs));
 
@@ -718,6 +726,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
     // Polling statistik kiriman yang sedang terlihat (Home dan profil).
     FeedLiveStats.instance.attach(marketingFeedRepository);
+    // Pilihan audience (izin, township, tim, subtree, user) untuk composer dan form kartu.
+    FeedAudienceLookup.instance.attach(marketingFeedRepository);
     final getFeedPostsUseCase = GetFeedPostsUseCase(marketingFeedRepository);
     final getFeedPostUseCase = GetFeedPostUseCase(marketingFeedRepository);
     final getPersonalFunnelUseCase = GetPersonalFunnelUseCase(

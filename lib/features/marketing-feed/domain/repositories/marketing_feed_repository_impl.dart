@@ -3,6 +3,7 @@ import 'package:dartz/dartz.dart';
 import 'package:progress_group/core/network/marketing_feed_exception.dart';
 import 'package:progress_group/core/utils/helpers/error_message.dart';
 import 'package:progress_group/features/marketing-feed/data/datasources/marketing_feed_remote_datasource.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
@@ -102,6 +103,67 @@ class MarketingFeedRepositoryImpl implements MarketingFeedRepository {
   }
 
   @override
+  Future<Either<MarketingFeedException, FeedAbilities>> getAbilities() async {
+    try {
+      return Right(await remoteDataSource.getAbilities());
+    } catch (e) {
+      return Left(parseMarketingFeedException(e, 'Gagal memuat izin audience.'));
+    }
+  }
+
+  @override
+  Future<Either<MarketingFeedException, List<FeedAudienceOption>>> getAudienceTownships({String? q}) async {
+    try {
+      return Right(await remoteDataSource.getAudienceTownships(q: q));
+    } catch (e) {
+      return Left(parseMarketingFeedException(e, 'Gagal memuat daftar township.'));
+    }
+  }
+
+  @override
+  Future<Either<MarketingFeedException, List<FeedAudienceOption>>> getAudienceTeams({int? townshipId, String? q}) async {
+    try {
+      return Right(await remoteDataSource.getAudienceTeams(townshipId: townshipId, q: q));
+    } catch (e) {
+      return Left(parseMarketingFeedException(e, 'Gagal memuat daftar tim.'));
+    }
+  }
+
+  @override
+  Future<Either<MarketingFeedException, List<FeedAudienceTreeNode>>> getAudienceSubtreeRoots({
+    int? townshipId,
+    int? teamId,
+    String? q,
+  }) async {
+    try {
+      return Right(await remoteDataSource.getAudienceSubtreeRoots(townshipId: townshipId, teamId: teamId, q: q));
+    } catch (e) {
+      return Left(parseMarketingFeedException(e, 'Gagal memuat subtree.'));
+    }
+  }
+
+  @override
+  Future<Either<MarketingFeedException, List<FeedAudienceOption>>> getAudienceUsers({
+    int? townshipId,
+    int? teamId,
+    int? subtreeRootId,
+    String? q,
+  }) async {
+    try {
+      return Right(
+        await remoteDataSource.getAudienceUsers(
+          townshipId: townshipId,
+          teamId: teamId,
+          subtreeRootId: subtreeRootId,
+          q: q,
+        ),
+      );
+    } catch (e) {
+      return Left(parseMarketingFeedException(e, 'Gagal memuat daftar user.'));
+    }
+  }
+
+  @override
   @override
   Future<Either<String, List<FameProgramEntity>>> getFamePrograms() =>
       _guard(() => remoteDataSource.getFamePrograms());
@@ -117,6 +179,10 @@ class MarketingFeedRepositoryImpl implements MarketingFeedRepository {
   @override
   Future<Either<String, List<FameCandidateEntity>>> getFameCandidates() =>
       _guard(() => remoteDataSource.getFameCandidates());
+
+  @override
+  Future<Either<String, List<FameKategoriOption>>> getFameKategori() =>
+      _guard(() => remoteDataSource.getFameKategori());
 
   @override
   Future<Either<String, PostReactionResult>> reactFameCard(

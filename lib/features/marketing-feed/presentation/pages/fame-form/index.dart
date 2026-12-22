@@ -6,10 +6,13 @@ import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
 import 'package:progress_group/core/utils/helpers/app_time.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_audience/feed_audience_lookup.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/fame_form/fame_form_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/fame_manage/fame_manage_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/fame_form/fame_form_state.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_audience_picker.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_compose_fields.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_moderator_form_scaffold.dart';
@@ -80,7 +83,9 @@ class _FameFormPageState extends State<FameFormPage> {
   late final TextEditingController _programCtrl;
   late final TextEditingController _periodeCtrl;
   late final TextEditingController _kategoriCtrl;
+  final FocusNode _kategoriFocus = FocusNode();
   late final TextEditingController _captionCtrl;
+  late final TextEditingController _captionShareCtrl;
   final List<_WinnerDraft> _winners = [];
   // Poster baru dari galeri (kosong = tidak mengganti poster).
   List<FeedMediaEntity> _poster = const [];
@@ -89,6 +94,16 @@ class _FameFormPageState extends State<FameFormPage> {
   // Poster tersimpan dihapus dari form: dihapus di server setelah kartu disimpan.
   bool _removedExisting = false;
   DateTime? _scheduledAt;
+
+  // Izin audience dari server. Picker tampil sesuai izin; audience tersimpan dibaca dari kartu.
+  FeedAbilities? _abilities;
+  String? _abilitiesError;
+  FeedAudienceSelection _audience = const FeedAudienceSelection();
+  FeedAudienceOption? _postedAs;
+  // Penulis hanya dikirim kalau user menyentuh pilihan ini, supaya kartu lama tidak berubah tanpa sengaja.
+  bool _postedAsTouched = false;
+  // Izin aksi kartu (like, dislike, komentar, reply, share). Kartu baru mulai dari default semua aktif.
+  FeedInteractionSettings _settings = const FeedInteractionSettings();
 
   /// Satu poster saja (gambar atau video): yang tampil poster baru, atau poster tersimpan kalau belum diganti.
   List<FeedMediaEntity> get _posterShown {
@@ -127,6 +142,7 @@ class _FameFormPageState extends State<FameFormPage> {
     _periodeCtrl = TextEditingController(text: _args.periodeLabel ?? '');
     _kategoriCtrl = TextEditingController(text: card?.kategori ?? '');
     _captionCtrl = TextEditingController(text: card?.caption ?? '');
+    _captionShareCtrl = TextEditingController(text: card?.entry?.captionShare ?? '');
     _scheduledAt = card?.status == 'scheduled' ? card?.publishAt : null;
     for (final w in card?.winners ?? const <FameAdminWinnerEntity>[]) {
       _winners.add(
@@ -140,7 +156,15 @@ class _FameFormPageState extends State<FameFormPage> {
       );
     }
     if (_winners.isEmpty) _winners.add(_WinnerDraft());
+    _audience = card?.audience ?? const FeedAudienceSelection();
+    _settings = card?.entry?.settings ?? const FeedInteractionSettings();
+    final postedAsId = card?.postedAsUserId;
+    if (postedAsId != null) {
+      _postedAs = FeedAudienceOption(id: postedAsId, name: 'User $postedAsId');
+    }
+    _loadAbilities();
     context.read<FameFormCubit>().loadCandidates();
+    context.read<FameFormCubit>().loadKategori();
   }
 
   @override
@@ -148,17 +172,50 @@ class _FameFormPageState extends State<FameFormPage> {
     _programCtrl.dispose();
     _periodeCtrl.dispose();
     _kategoriCtrl.dispose();
+    _kategoriFocus.dispose();
     _captionCtrl.dispose();
+    _captionShareCtrl.dispose();
     for (final w in _winners) {
       w.dispose();
     }
     super.dispose();
   }
 
+  Future<void> _loadAbilities() async {
+    final r = await FeedAudienceLookup.instance.abilities();
+    if (!mounted) return;
+    setState(() {
+      r.fold<void>((e) => _abilitiesError = e.message, (v) => _abilities = v);
+    });
+  }
+
+  /// Audience yang dipilih harus lengkap sebelum disimpan (sama dengan aturan server).
+  String? _audienceError(FeedAudienceSelection a) {
+    if (a.type == FeedAudienceType.team && a.salesTeamId == null) {
+      return 'Pilih tim dulu.';
+    }
+    if (a.type == FeedAudienceType.subtree && a.salesPersonId == null) {
+      return 'Pilih subtree dulu.';
+    }
+    if (a.type == FeedAudienceType.user && a.users.isEmpty) {
+      return 'Pilih minimal satu user untuk audience ini.';
+    }
+    return null;
+  }
+
   void _msg(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Kategori dari daftar yang namanya sama (tanpa beda huruf besar/kecil). Null = kategori baru.
+  FameKategoriOption? _matchKategori(String nama, List<FameKategoriOption> list) {
+    final k = nama.trim().toLowerCase();
+    for (final o in list) {
+      if (o.nama.trim().toLowerCase() == k) return o;
+    }
+    return null;
   }
 
   FameManageProgramEntity? _matchProgram(String name) {
@@ -209,10 +266,30 @@ class _FameFormPageState extends State<FameFormPage> {
         ? 'draft'
         : (scheduled != null ? 'scheduled' : 'published');
 
+    // Picker audience dan posting atas nama hanya dikirim kalau tampil (izin dari server).
+    if (_abilities == null) {
+      return _msg(_abilitiesError ?? 'Izin audience sedang dimuat, coba lagi sebentar.');
+    }
+    final audience = _abilities?.setAudience == true ? _audience : null;
+    if (audience != null) {
+      final audienceError = _audienceError(audience);
+      if (audienceError != null) return _msg(audienceError);
+    }
+    final showPostAs = _abilities?.postAsOther == true;
+
     AnalyticsService.logEvent(
       asDraft ? 'marketing_feed_fame_draft' : 'marketing_feed_fame_save',
     );
+    // Kartu baru, atau kartu yang data izin & caption share-nya ikut dibaca dari server.
+    final hasStoredFields = _args.card == null || _args.card!.entry != null;
+    // Kategori dari daftar dikirim sebagai id; kategori ketikan baru dikirim sebagai teks.
+    final kategoriMatch = _matchKategori(
+      kategori,
+      context.read<FameFormCubit>().state.kategori,
+    );
     final params = FameCardParams(
+      kategoriFameId: kategoriMatch?.id,
+      kategoriBaru: kategoriMatch == null ? kategori : null,
       programId: matched?.id,
       namaProgram: matched == null ? programName : null,
       periodeLabel: matched == null ? _nullIfEmpty(_periodeCtrl.text) : null,
@@ -222,6 +299,13 @@ class _FameFormPageState extends State<FameFormPage> {
       publishAt: status == 'scheduled' ? scheduled : null,
       winners: inputs,
       poster: _poster.isEmpty ? null : _poster.first,
+      audience: audience,
+      sendPostedAs: showPostAs && _postedAsTouched,
+      postedAsUserId: _postedAs?.id,
+      // Kartu yang diubah tanpa data izin dari server tidak dikirim, supaya izin asli tidak tertimpa default.
+      settings: hasStoredFields ? _settings : null,
+      // Sama seperti izin: caption share hanya dikirim kalau nilai lamanya diketahui (atau kartu baru).
+      captionShare: hasStoredFields ? _captionShareCtrl.text.trim() : null,
     );
     final cardId = _args.card?.id;
     final error = await context.read<FameFormCubit>().save(
@@ -330,10 +414,7 @@ class _FameFormPageState extends State<FameFormPage> {
         const SizedBox(height: 12),
         const FeedFormLabel('Kategori'),
         const SizedBox(height: 8),
-        TextField(
-          controller: _kategoriCtrl,
-          decoration: feedInputDecoration(hintText: 'mis. TOP SALES EXECUTIVE'),
-        ),
+        _buildKategoriField(),
         const SizedBox(height: 12),
         const FeedFormLabel('Caption'),
         const SizedBox(height: 8),
@@ -345,6 +426,9 @@ class _FameFormPageState extends State<FameFormPage> {
             hintText: 'mis. Selamat para juara TOP GM Oktober 2026!',
           ),
         ),
+        const SizedBox(height: 12),
+        const SizedBox(height: 12),
+        FeedCaptionShareField(controller: _captionShareCtrl),
         const SizedBox(height: 12),
         const FeedFormLabel('Poster (opsional)'),
         const SizedBox(height: 8),
@@ -361,6 +445,44 @@ class _FameFormPageState extends State<FameFormPage> {
               style: TextStyle(fontSize: 12, color: Color(grey2Color)),
             ),
           ),
+        // Audience kartu: picker tampil hanya kalau izin set_audience. Kartu tidak punya township.
+        if (_abilities?.setAudience == true) ...[
+          const SizedBox(height: 12),
+          const FeedFormLabel('Audience'),
+          const SizedBox(height: 8),
+          FeedAudiencePicker(
+            value: _audience,
+            onChanged: (a) => setState(() => _audience = a),
+          ),
+        ],
+        // Posting atas nama kartu: tampil hanya kalau izin post_as_other.
+        if (_abilities?.postAsOther == true) ...[
+          const SizedBox(height: 12),
+          const FeedFormLabel('Posting atas nama'),
+          const SizedBox(height: 8),
+          FeedPostAsPicker(
+            value: _postedAs,
+            onChanged: (u) => setState(() {
+              _postedAs = u;
+              _postedAsTouched = true;
+            }),
+          ),
+        ],
+        if (_abilitiesError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _abilitiesError!,
+            style: const TextStyle(fontSize: 12.5, color: Color(redColor)),
+          ),
+        ],
+        // Izin interaksi kartu: sama seperti pengaturan izin di form kiriman feed.
+        const SizedBox(height: 12),
+        const FeedFormLabel('Izin Interaksi'),
+        const SizedBox(height: 8),
+        FeedInteractionSettingsCard(
+          settings: _settings,
+          onChanged: (s) => setState(() => _settings = s),
+        ),
         // Jadwal tayang kartu memakai permission SetSchedule.
         if (PermissionsHelper.canSetScheduleMarketingFeed) ...[
           const SizedBox(height: 12),
@@ -397,6 +519,71 @@ class _FameFormPageState extends State<FameFormPage> {
           style: TextStyle(fontSize: 12, color: Color(grey2Color)),
         ),
       ],
+    );
+  }
+
+  /// Kolom kategori: saran dari daftar kategori (GET wall-of-fame/categories), atau ketik kategori baru.
+  Widget _buildKategoriField() {
+    return BlocBuilder<FameFormCubit, FameFormState>(
+      builder: (context, state) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Autocomplete<FameKategoriOption>(
+              textEditingController: _kategoriCtrl,
+              focusNode: _kategoriFocus,
+              displayStringForOption: (o) => o.nama,
+              optionsBuilder: (value) {
+                final q = value.text.trim().toLowerCase();
+                if (q.isEmpty) return state.kategori;
+                return state.kategori.where(
+                  (o) => o.nama.toLowerCase().contains(q),
+                );
+              },
+              fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
+                return TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  onSubmitted: (_) => onSubmitted(),
+                  decoration: feedInputDecoration(
+                    hintText: 'Pilih dari daftar atau ketik kategori baru',
+                  ),
+                );
+              },
+            ),
+            if (state.loadingKategori)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Memuat daftar kategori…',
+                  style: TextStyle(fontSize: 12, color: Color(grey2Color)),
+                ),
+              ),
+            if (state.kategoriError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${state.kategoriError}. Kategori tetap bisa diketik.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(redColor),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          context.read<FameFormCubit>().loadKategori(),
+                      child: const Text('Muat ulang'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 

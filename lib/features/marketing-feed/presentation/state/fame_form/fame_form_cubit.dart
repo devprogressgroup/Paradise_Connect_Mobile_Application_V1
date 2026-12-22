@@ -21,6 +21,24 @@ class FameFormCubit extends Cubit<FameFormState> {
     );
   }
 
+  /// Kategori untuk dropdown. Gagal dimuat = pesan error ditampilkan, dan form tetap bisa mengetik kategori baru.
+  Future<void> loadKategori() async {
+    if (state.kategori.isNotEmpty || state.loadingKategori) return;
+    emit(state.copyWith(loadingKategori: true));
+    final result = await repository.getFameKategori();
+    if (isClosed) return;
+    result.fold(
+      (m) => emit(state.copyWith(loadingKategori: false, kategoriError: m)),
+      (list) => emit(
+        state.copyWith(
+          loadingKategori: false,
+          kategori: list,
+          clearKategoriError: true,
+        ),
+      ),
+    );
+  }
+
   /// Balikan: pesan error, atau null kalau tersimpan. [cardId] null = kartu baru.
   Future<String?> save(FameCardParams params, {int? cardId}) async {
     emit(state.copyWith(saving: true));

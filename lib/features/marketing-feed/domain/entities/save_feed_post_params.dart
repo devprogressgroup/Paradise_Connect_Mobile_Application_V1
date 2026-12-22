@@ -1,3 +1,4 @@
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 
 /// Body kiriman sales (POST /marketing-feed/submit). Ditinjau moderator atau langsung tayang sesuai permission SkipReview.
@@ -7,6 +8,9 @@ class ShareFeedMomentParams {
 
   /// Caption untuk post, atau pertanyaan untuk poll. Tidak dipakai untuk link.
   final String text;
+
+  /// Caption khusus saat dibagikan. Null = tidak dikirim; kosong = dikirim kosong (kembali ke caption utama).
+  final String? captionShare;
   final List<FeedMediaEntity> media;
 
   /// Poll: pilihan jawaban dan boleh pilih lebih dari satu.
@@ -23,6 +27,12 @@ class ShareFeedMomentParams {
   final int? townshipId;
   final FeedInteractionSettings settings;
 
+  /// Audience kiriman. Null = picker tidak tampil (izin set_audience false), field audience tidak dikirim.
+  final FeedAudienceSelection? audience;
+
+  /// Posting atas nama user lain. Null = tidak dikirim (penulis = diri sendiri).
+  final int? postedAsUserId;
+
   /// null = tayang sekarang. Jam dinding WIB.
   final DateTime? scheduledAt;
 
@@ -35,6 +45,7 @@ class ShareFeedMomentParams {
   const ShareFeedMomentParams({
     this.type = FeedPostType.post,
     required this.text,
+    this.captionShare,
     this.media = const [],
     this.pollOptions = const [],
     this.pollMultiple = false,
@@ -44,6 +55,8 @@ class ShareFeedMomentParams {
     this.linkDescription = '',
     this.townshipId,
     this.settings = const FeedInteractionSettings(),
+    this.audience,
+    this.postedAsUserId,
     this.scheduledAt,
     this.asDraft = false,
     this.onProgress,
@@ -55,6 +68,7 @@ class ShareFeedMomentParams {
     return ShareFeedMomentParams(
       type: type,
       text: text,
+      captionShare: captionShare,
       media: media,
       pollOptions: pollOptions,
       pollMultiple: pollMultiple,
@@ -64,6 +78,8 @@ class ShareFeedMomentParams {
       linkDescription: linkDescription,
       townshipId: townshipId,
       settings: settings,
+      audience: audience,
+      postedAsUserId: postedAsUserId,
       scheduledAt: scheduledAt,
       asDraft: asDraft,
       onProgress: onProgress ?? this.onProgress,
@@ -79,6 +95,9 @@ class SaveFeedPostParams {
 
   /// Caption post, atau pertanyaan poll. Tidak dipakai untuk link.
   final String text;
+
+  /// Caption khusus saat dibagikan. Null = tidak dikirim; kosong = dikirim kosong (menghapus caption share lama).
+  final String? captionShare;
 
   /// Carousel post (maks 10), gambar pertanyaan poll / thumbnail link (maks 1). Media lama (punya `id`)
   /// dipertahankan, media baru (punya `bytes`/`filePath`) di-upload.
@@ -108,6 +127,7 @@ class SaveFeedPostParams {
     this.postId,
     required this.type,
     this.text = '',
+    this.captionShare,
     this.media = const [],
     this.pollOptions = const [],
     this.pollMultiple = false,
@@ -130,6 +150,7 @@ class SaveFeedPostParams {
       postId: postId,
       type: type,
       text: text,
+      captionShare: captionShare,
       media: media,
       pollOptions: pollOptions,
       pollMultiple: pollMultiple,

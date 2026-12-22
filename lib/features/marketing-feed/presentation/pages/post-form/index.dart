@@ -5,10 +5,13 @@ import 'package:progress_group/core/network/api_constants.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
 import 'package:progress_group/core/utils/helpers/app_time.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/save_feed_post_params.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/calendar/calendar_route_args.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_audience/feed_audience_lookup.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_compose/feed_compose_cubit.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_audience_picker.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_compose_fields.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_formatted_text_controller.dart';
@@ -45,10 +48,24 @@ class FeedPostFormPage extends StatefulWidget {
 
 class _FeedPostFormPageState extends State<FeedPostFormPage> {
   late final FeedFormattedTextController _textController;
+  late final TextEditingController _captionShareController;
   late List<FeedMediaEntity> _media;
   late FeedInteractionSettings _settings;
   int? _townshipId;
   DateTime? _scheduledAt;
+
+  // Izin audience dan daftar township dari server (hanya untuk kiriman baru lewat jalur sales).
+  FeedAbilities? _abilities;
+  String? _abilitiesError;
+  List<FeedAudienceOption>? _townships;
+  String? _townshipsError;
+  FeedAudienceSelection _audience = const FeedAudienceSelection();
+  FeedAudienceOption? _postedAs;
+
+  /// Kiriman baru lewat jalur sales (`/submit`), bukan form moderator.
+  bool get _salesPath => widget.post == null && !widget.fromCalendar;
+  bool get _showAudience => _abilities?.setAudience == true;
+  bool get _showPostAs => _abilities?.postAsOther == true;
 
   @override
   void initState() {
@@ -57,6 +74,7 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
     final post = widget.post;
     _textController = FeedFormattedTextController(text: post?.text ?? '')
       ..addListener(_onCaptionChanged);
+    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
     _media = post?.media ?? const [];
     _settings = post?.settings ?? const FeedInteractionSettings();
     _townshipId = post?.township?.id;
@@ -65,6 +83,70 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
         : (PermissionsHelper.canSetScheduleMarketingFeed
               ? widget.initialScheduledAt
               : null);
+    if (_salesPath) _loadComposeOptions();
+  }
+
+  /// Izin (set_audience, post_as_other) dan daftar township dimuat bersamaan.
+  Future<void> _loadComposeOptions() async {
+    setState(() {
+      _abilitiesError = null;
+      _townshipsError = null;
+    });
+    final lookup = FeedAudienceLookup.instance;
+    final abilities = await lookup.abilities();
+    final townships = await lookup.townships();
+    if (!mounted) return;
+    setState(() {
+      abilities.fold<void>((e) => _abilitiesError = e.message, (v) => _abilities = v);
+      townships.fold<void>((e) => _townshipsError = e.message, (v) => _townships = v);
+    });
+  }
+
+  /// Audience yang dipilih harus lengkap sebelum dikirim (sama dengan aturan server).
+  String? _audienceError(FeedAudienceSelection a) {
+    if (a.type == FeedAudienceType.team && a.salesTeamId == null) {
+      return 'Pilih tim dulu.';
+    }
+    if (a.type == FeedAudienceType.subtree && a.salesPersonId == null) {
+      return 'Pilih subtree dulu.';
+    }
+    if (a.type == FeedAudienceType.user && a.users.isEmpty) {
+      return 'Pilih minimal satu user.';
+    }
+    return null;
+  }
+
+  /// Target township dari `audience/townships`. Gagal dimuat = pesan error dengan tombol coba lagi.
+  Widget _townshipPicker() {
+    final list = _townships;
+    if (list == null) {
+      return _loadStatus(_townshipsError, _loadComposeOptions);
+    }
+    return FeedTownshipField(
+      townshipId: _townshipId,
+      onChanged: (id) => setState(() {
+        _townshipId = id;
+        // Ganti township: pilihan tim, subtree, dan user direset (sesuai aturan backend).
+        _audience = FeedAudienceSelection(type: _audience.type);
+      }),
+      townships: [for (final t in list) (id: t.id, name: t.name)],
+    );
+  }
+
+  Widget _loadStatus(String? error, VoidCallback retry) {
+    if (error != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(error, style: const TextStyle(fontSize: 12.5, color: Color(redColor))),
+          TextButton(onPressed: retry, child: const Text('Coba lagi')),
+        ],
+      );
+    }
+    return const Padding(
+      padding: EdgeInsets.all(8),
+      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+    );
   }
 
   void _onCaptionChanged() => setState(() {});
@@ -73,6 +155,7 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
   void dispose() {
     _textController.removeListener(_onCaptionChanged);
     _textController.dispose();
+    _captionShareController.dispose();
     super.dispose();
   }
 
@@ -99,16 +182,31 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
     );
 
     final cubit = context.read<FeedComposeCubit>();
-    if (widget.post == null && !widget.fromCalendar) {
+    if (_salesPath) {
+      // Izin audience belum termuat: jangan kirim tanpa tahu apakah user boleh memilih audience.
+      if (_abilities == null) {
+        return _showMessage(
+          _abilitiesError ?? 'Izin audience sedang dimuat, coba lagi sebentar.',
+        );
+      }
+      // Audience dan posting atas nama hanya dikirim kalau pilihannya tampil (izin dari server).
+      final audience = _showAudience ? _audience : null;
+      if (audience != null) {
+        final audienceError = _audienceError(audience);
+        if (audienceError != null) return _showMessage(audienceError);
+      }
       // Kiriman baru: jalur sales. Township dan jadwal hanya dikirim kalau user punya permission-nya.
       cubit.shareMoment(
         ShareFeedMomentParams(
           text: text,
+          captionShare: _captionShareController.text.trim(),
           media: _media,
           townshipId: PermissionsHelper.canSetTownshipMarketingFeed
               ? _townshipId
               : null,
           settings: _settings,
+          audience: audience,
+          postedAsUserId: _showPostAs ? _postedAs?.id : null,
           scheduledAt: !asDraft && PermissionsHelper.canSetScheduleMarketingFeed
               ? scheduledAt
               : null,
@@ -123,6 +221,7 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
         postId: widget.post?.id,
         type: FeedPostType.post,
         text: text,
+        captionShare: _captionShareController.text.trim(),
         media: _media,
         townshipId: _townshipId,
         settings: _settings,
@@ -259,11 +358,36 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
           const SizedBox(height: 12),
           const FeedFormLabel('Target Township'),
           const SizedBox(height: 8),
-          FeedTownshipField(
+          _townshipPicker(),
+        ],
+        if (_salesPath && _showAudience) ...[
+          const SizedBox(height: 12),
+          const FeedFormLabel('Audience'),
+          const SizedBox(height: 8),
+          FeedAudiencePicker(
+            value: _audience,
             townshipId: _townshipId,
-            onChanged: (id) => setState(() => _townshipId = id),
+            onChanged: (a) => setState(() => _audience = a),
           ),
         ],
+        if (_salesPath && _showPostAs) ...[
+          const SizedBox(height: 12),
+          const FeedFormLabel('Posting atas nama'),
+          const SizedBox(height: 8),
+          FeedPostAsPicker(
+            value: _postedAs,
+            onChanged: (u) => setState(() => _postedAs = u),
+          ),
+        ],
+        if (_salesPath && _abilitiesError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _abilitiesError!,
+            style: const TextStyle(fontSize: 12.5, color: Color(redColor)),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

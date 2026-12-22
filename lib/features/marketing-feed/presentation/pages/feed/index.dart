@@ -37,6 +37,9 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/fame
 import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/progress_funnel_card.dart';
 
+/// Toggle tampilan list/grid di Home. Dimatikan dulu; ubah ke true untuk menampilkannya lagi.
+const bool kShowFeedViewToggle = false;
+
 /// Home = Marketing Feed: ajakan bagikan momen, Progress Kamu, Wall of Fame, lalu aliran feed.
 /// Dashboard lama sekarang ada di menu Report (`/report`).
 class MarketingFeedPage extends StatefulWidget {
@@ -274,7 +277,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
       child: Column(
         children: [
           _buildHeader(),
-          _buildViewToggle(),
+          if (kShowFeedViewToggle) _buildViewToggle(),
           Expanded(
             child: Stack(
               children: [

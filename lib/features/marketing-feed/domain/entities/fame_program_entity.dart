@@ -42,6 +42,9 @@ class FameEntryEntity {
   final String? periodeLabel;
   final String kategori;
   final String? caption;
+
+  /// Caption khusus saat dibagikan (`caption_share`). Null/kosong = pakai [caption].
+  final String? captionShare;
   final bool isPinned;
 
   /// Waktu tayang kartu. Dipakai untuk mengurutkan bersama kiriman lain (bukan selalu di atas).
@@ -100,6 +103,7 @@ class FameEntryEntity {
     this.periodeLabel,
     required this.kategori,
     this.caption,
+    this.captionShare,
     this.isPinned = false,
     this.publishedAt,
     this.creatorName = 'Admin',

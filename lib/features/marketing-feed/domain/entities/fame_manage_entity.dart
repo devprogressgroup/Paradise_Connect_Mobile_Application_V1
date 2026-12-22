@@ -1,4 +1,5 @@
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 
 /// Hak akses kelola Wall of Fame dari backend (t_feed_fame_perm), bukan dari permission app.
@@ -49,6 +50,12 @@ class FameAdminCardEntity {
   final String? mediaType;
   final List<FameAdminWinnerEntity> winners;
 
+  /// Audience tersimpan di kartu. Null kalau respons tidak membawanya.
+  final FeedAudienceSelection? audience;
+
+  /// Penulis yang dipilih (posting atas nama). Null = penulis pembuat kartu.
+  final int? postedAsUserId;
+
   /// Kartu dalam bentuk Home (sama seperti kartu di Home Wall of Fame). Dipakai untuk tampilan kartu di kelola.
   final FameEntryEntity? entry;
 
@@ -62,6 +69,8 @@ class FameAdminCardEntity {
     this.mediaId,
     this.mediaType,
     this.winners = const [],
+    this.audience,
+    this.postedAsUserId,
     this.entry,
   });
 
@@ -100,6 +109,19 @@ class FameCandidateEntity {
   });
 }
 
+/// Kategori pemenang dari GET wall-of-fame/categories (dropdown di form kartu).
+class FameKategoriOption {
+  final int id;
+  final String nama;
+  final bool hasImage;
+
+  const FameKategoriOption({
+    required this.id,
+    required this.nama,
+    this.hasImage = false,
+  });
+}
+
 /// Isi form untuk membuat atau mengubah kartu. [programId] diisi kalau program sudah ada,
 /// [namaProgram] kalau program baru (hanya untuk pengguna dengan can_create_program).
 class FameCardParams {
@@ -117,6 +139,23 @@ class FameCardParams {
   final List<FameWinnerInput> winners;
   final FeedMediaEntity? poster;
 
+  /// Audience kartu. Null = picker tidak tampil, audience kartu tidak diubah.
+  final FeedAudienceSelection? audience;
+
+  /// True kalau picker posting atas nama tampil. Dengan [postedAsUserId] null, pilihan dihapus.
+  final bool sendPostedAs;
+  final int? postedAsUserId;
+
+  /// Izin aksi kartu (like, dislike, komentar, reply, share). Null = tidak dikirim.
+  final FeedInteractionSettings? settings;
+
+  /// Kategori dari daftar (`kategori_fame_id`). Kalau null dan [kategoriBaru] diisi, server mencari nama itu dulu.
+  final int? kategoriFameId;
+  final String? kategoriBaru;
+
+  /// Caption khusus saat dibagikan. Null = tidak dikirim; kosong = dikirim kosong (menghapus yang lama).
+  final String? captionShare;
+
   const FameCardParams({
     this.programId,
     this.namaProgram,
@@ -127,6 +166,13 @@ class FameCardParams {
     this.publishAt,
     required this.winners,
     this.poster,
+    this.audience,
+    this.sendPostedAs = false,
+    this.postedAsUserId,
+    this.settings,
+    this.kategoriFameId,
+    this.kategoriBaru,
+    this.captionShare,
   });
 }
 

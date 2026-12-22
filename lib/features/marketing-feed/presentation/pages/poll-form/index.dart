@@ -43,6 +43,7 @@ class FeedPollFormPage extends StatefulWidget {
 
 class _FeedPollFormPageState extends State<FeedPollFormPage> {
   late final TextEditingController _questionController;
+  late final TextEditingController _captionShareController;
   final _newAnswerController = TextEditingController();
   final _newAnswerFocus = FocusNode();
   late final List<TextEditingController> _answerControllers;
@@ -59,6 +60,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     final post = widget.post;
     final poll = post?.poll;
     _questionController = TextEditingController(text: post?.plainText ?? '');
+    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
     _answerControllers = (poll?.options.map((o) => o.label) ?? const ['', ''])
         .map((label) => TextEditingController(text: label))
         .toList();
@@ -78,6 +80,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
   @override
   void dispose() {
     _questionController.dispose();
+    _captionShareController.dispose();
     _newAnswerController.dispose();
     _newAnswerFocus.dispose();
     for (final c in _answerControllers) {
@@ -133,6 +136,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
         postId: widget.post?.id,
         type: FeedPostType.poll,
         text: question,
+        captionShare: _captionShareController.text.trim(),
         media: media,
         pollOptions: answers,
         pollMultiple: _multiple,
@@ -252,7 +256,10 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
         FeedTownshipField(
           townshipId: _townshipId,
           onChanged: (id) => setState(() => _townshipId = id),
+          townships: feedModeratorTownshipOptions,
         ),
+        const SizedBox(height: 12),
+        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

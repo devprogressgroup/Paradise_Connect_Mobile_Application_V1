@@ -36,6 +36,8 @@ Future<void> showFameCommentSheet(
   required int cardId,
   required int commentCount,
   ValueChanged<int>? onCountChanged,
+  bool allowComment = true,
+  bool allowReply = true,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -44,8 +46,8 @@ Future<void> showFameCommentSheet(
     builder: (_) => FeedCommentSheet(
       targetId: cardId,
       fameCard: true,
-      allowComment: true,
-      allowReply: true,
+      allowComment: allowComment,
+      allowReply: allowReply,
       commentCount: commentCount,
       onCountChanged: onCountChanged,
     ),

@@ -460,15 +460,25 @@ class FeedSegmentedControl<T> extends StatelessWidget {
   }
 }
 
-/// "Target Township": Semua / PAR1 / PAR2 / PRC. Notifikasi tayang dikirim ke sales township ini saja.
+/// Pilihan township untuk form moderator (link dan poll). Tetap memakai daftar tetap di [feedTownships].
+/// Composer kiriman memakai `audience/townships` dari server.
+List<({int id, String name})> get feedModeratorTownshipOptions => [
+  for (final t in feedTownships.entries) (id: t.key, name: t.value),
+];
+
+/// "Target Township": Semua + daftar [townships]. Notifikasi tayang dikirim ke sales township ini saja.
 class FeedTownshipField extends StatelessWidget {
   final int? townshipId;
   final ValueChanged<int?> onChanged;
+
+  /// Pilihan township (id dan nama). "Semua" ditambahkan di sini, tanpa id.
+  final List<({int id, String name})> townships;
 
   const FeedTownshipField({
     super.key,
     required this.townshipId,
     required this.onChanged,
+    required this.townships,
   });
 
   @override
@@ -478,8 +488,38 @@ class FeedTownshipField extends StatelessWidget {
       onChanged: onChanged,
       options: [
         (value: null, label: 'Semua', icon: null),
-        for (final t in feedTownships.entries)
-          (value: t.key, label: t.value, icon: null),
+        for (final t in townships) (value: t.id, label: t.name, icon: null),
+      ],
+    );
+  }
+}
+
+/// Caption khusus saat kiriman dibagikan (`caption_share`). Kosong = saat dibagikan pakai caption utama.
+class FeedCaptionShareField extends StatelessWidget {
+  final TextEditingController controller;
+
+  const FeedCaptionShareField({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FeedFormLabel('Caption Share (opsional)'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          minLines: 1,
+          maxLines: 3,
+          decoration: feedInputDecoration(
+            hintText: 'Kosong = saat dibagikan pakai caption utama',
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Teks ini dipakai ketika kiriman dibagikan ke luar aplikasi.',
+          style: TextStyle(fontSize: 11.5, color: Color(grey2Color)),
+        ),
       ],
     );
   }

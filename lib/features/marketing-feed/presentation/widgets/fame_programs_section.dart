@@ -123,6 +123,8 @@ class _FameEntryTileState extends State<FameEntryTile> {
     context,
     cardId: entry.id,
     commentCount: _comments,
+    allowComment: entry.settings.allowComment,
+    allowReply: entry.settings.allowComment && entry.settings.allowReply,
     onCountChanged: (n) {
       if (mounted) setState(() => _comments = n);
     },
@@ -146,7 +148,11 @@ class _FameEntryTileState extends State<FameEntryTile> {
         lines.add('${w.rankText}. ${w.name}${sub.isEmpty ? '' : ' ($sub)'}');
       }
     }
-    final caption = entry.caption?.trim() ?? '';
+    // Caption share dipakai kalau terisi; kalau kosong/null, caption utama.
+    final shareCaption = entry.captionShare?.trim() ?? '';
+    final caption = shareCaption.isNotEmpty
+        ? shareCaption
+        : (entry.caption?.trim() ?? '');
     if (caption.isNotEmpty) {
       lines
         ..add('')

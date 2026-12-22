@@ -196,6 +196,9 @@ class FeedPostEntity extends Equatable {
 
   /// Caption/pertanyaan. Bagian yang diapit `**` ditampilkan tebal.
   final String text;
+
+  /// Caption khusus saat dibagikan (`caption_share`). Null/kosong = pakai [text].
+  final String? captionShare;
   final String? label;
   final String? project;
   final List<FeedMediaEntity> media;
@@ -238,6 +241,7 @@ class FeedPostEntity extends Equatable {
     required this.author,
     this.township,
     this.text = '',
+    this.captionShare,
     this.label,
     this.project,
     this.media = const [],
@@ -268,6 +272,13 @@ class FeedPostEntity extends Equatable {
       ? (link?.title ?? '')
       : text.replaceAll('**', '').replaceAll('__', '');
 
+  /// Caption yang ikut saat dibagikan: [captionShare] kalau terisi, selain itu [plainText].
+  String get plainShareText {
+    final share = captionShare?.trim() ?? '';
+    if (share.isEmpty) return plainText;
+    return share.replaceAll('**', '').replaceAll('__', '');
+  }
+
   /// Untuk link YouTube tanpa upload manual, backend sudah mengisi [media] dengan thumbnail YouTube.
   FeedMediaEntity? get thumbnail =>
       media.isNotEmpty ? media.first : poll?.image;
@@ -289,6 +300,7 @@ class FeedPostEntity extends Equatable {
       author: author,
       township: township,
       text: text,
+      captionShare: captionShare,
       label: label,
       project: project,
       media: media,

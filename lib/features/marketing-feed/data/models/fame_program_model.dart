@@ -36,6 +36,7 @@ FameEntryEntity parseFameEntry(
         e['periode'] as String? ?? program['periode_label'] as String?,
     kategori: (e['kategori'] ?? '') as String,
     caption: e['caption'] as String?,
+    captionShare: e['caption_share'] as String?,
     isPinned: e['is_pinned'] == true,
     publishedAt: _parseDate(e['published_at']),
     creatorName: (creator['name'] ?? 'Admin') as String,
@@ -43,7 +44,7 @@ FameEntryEntity parseFameEntry(
     creatorBadge: creator['badge'] as String?,
     creatorPhotoUrl: creator['photo_url'] as String?,
     creatorUserId: _asInt(creator['id'] ?? creator['user_id']),
-    settings: _fameSettings(e['allow']),
+    settings: fameSettingsFromJson(e['allow']),
     mediaType: media?['type'] as String?,
     mediaUrl: media?['url'] as String?,
     mediaThumbUrl: media?['thumb_url'] as String?,
@@ -92,7 +93,7 @@ List<FameProgramEntity> parseFamePrograms(List<dynamic> items) {
 int _asInt(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ""}') ?? 0;
 
 /// Izin aksi fame. Backend mengirim `allow` dengan nilai 1/0 (bukan true/false). Kalau tidak ada, default aktif.
-FeedInteractionSettings _fameSettings(Object? raw) {
+FeedInteractionSettings fameSettingsFromJson(Object? raw) {
   if (raw is! Map) return const FeedInteractionSettings();
   bool flag(String key) {
     final v = raw[key];

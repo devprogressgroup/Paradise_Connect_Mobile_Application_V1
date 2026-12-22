@@ -11,6 +11,7 @@ import 'package:progress_group/features/marketing-feed/data/models/feed_list_mod
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/data/models/personal_funnel_model.dart';
 import 'package:progress_group/features/marketing-feed/data/models/wall_of_fame_model.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_stats_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
@@ -77,6 +78,30 @@ abstract class MarketingFeedRemoteDataSource {
 
   /// POST /api/marketing-feed/submit (multipart)
   Future<FeedPostModel> shareMoment(ShareFeedMomentParams params);
+
+  /// GET /marketing-feed/me/abilities — `set_audience` dan `post_as_other` (boolean).
+  Future<FeedAbilities> getAbilities();
+
+  /// GET /marketing-feed/audience/townships — `items` [{id, name}], tanpa paginasi.
+  Future<List<FeedAudienceOption>> getAudienceTownships({String? q});
+
+  /// GET /marketing-feed/audience/teams — `items` [{id, name}]. `id` = sales_team_id.
+  Future<List<FeedAudienceOption>> getAudienceTeams({int? townshipId, String? q});
+
+  /// GET /marketing-feed/audience/subtree-roots — `tree` (grup tim berisi node sales). Tidak dipaginasi.
+  Future<List<FeedAudienceTreeNode>> getAudienceSubtreeRoots({
+    int? townshipId,
+    int? teamId,
+    String? q,
+  });
+
+  /// GET /marketing-feed/audience/users — `items` [{id, name, sales_person_id}]. `id` = user_id.
+  Future<List<FeedAudienceOption>> getAudienceUsers({
+    int? townshipId,
+    int? teamId,
+    int? subtreeRootId,
+    String? q,
+  });
 
   /// GET /api/marketing-feed/my-submissions?page=&per_page=
   Future<FeedPageModel> getMySubmissions({
@@ -193,6 +218,9 @@ abstract class MarketingFeedRemoteDataSource {
 
   /// GET /marketing-feed/wall-of-fame/candidates — sales yang bisa dipilih sebagai juara.
   Future<List<FameCandidateEntity>> getFameCandidates();
+
+  /// GET /marketing-feed/wall-of-fame/categories — kategori pemenang untuk dropdown (tanpa paginasi).
+  Future<List<FameKategoriOption>> getFameKategori();
 
   /// POST /marketing-feed/wall-of-fame/cards (baru) atau POST .../cards/{id} (ubah), multipart.
   Future<FameAdminCardEntity> saveFameCard(
@@ -447,15 +475,196 @@ class MarketingFeedRemoteDataSourceImpl
   }
 
   @override
+  Future<FeedAbilities> getAbilities() async {
+    const fallback = 'Gagal memuat izin audience.';
+    try {
+      final response = await dio.get('/marketing-feed/me/abilities');
+      final body = response.data;
+      if (body is Map && body['status'] == true && body['data'] is Map) {
+        final d = Map<String, dynamic>.from(body['data'] as Map);
+        return FeedAbilities(
+          setAudience: d['set_audience'] == true,
+          postAsOther: d['post_as_other'] == true,
+        );
+      }
+      throw parseMarketingFeedException(body, fallback);
+    } catch (e) {
+      throw parseMarketingFeedException(e, fallback);
+    }
+  }
+
+  /// `items` dari endpoint audience. Tanpa `page`/`per_page`, server mengembalikan semua item.
+  Future<List<Map<String, dynamic>>> _audienceItems(
+    String path,
+    Map<String, dynamic> query,
+    String fallback,
+  ) async {
+    try {
+      final response = await dio.get(path, queryParameters: query);
+      final body = response.data;
+      if (body is Map && body['status'] == true && body['data'] is Map) {
+        final items = (body['data'] as Map)['items'] as List? ?? const [];
+        return [
+          for (final e in items)
+            if (e is Map) Map<String, dynamic>.from(e),
+        ];
+      }
+      throw parseMarketingFeedException(body, fallback);
+    } catch (e) {
+      throw parseMarketingFeedException(e, fallback);
+    }
+  }
+
+  /// Query tanpa nilai kosong. Null berarti tidak difilter.
+  Map<String, dynamic> _audienceQuery({
+    int? townshipId,
+    int? teamId,
+    int? subtreeRootId,
+    String? q,
+  }) => {
+    if (townshipId != null) 'township_id': townshipId,
+    if (teamId != null) 'team_id': teamId,
+    if (subtreeRootId != null) 'subtree_root_id': subtreeRootId,
+    if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+  };
+
+  FeedAudienceOption _audienceOptionOf(Map<String, dynamic> m) =>
+      FeedAudienceOption(
+        id: (m['id'] as num).toInt(),
+        name: (m['name'] ?? '') as String,
+        salesPersonId: (m['sales_person_id'] as num?)?.toInt() ?? 0,
+      );
+
+  @override
+  Future<List<FeedAudienceOption>> getAudienceTownships({String? q}) async => [
+    for (final m in await _audienceItems(
+      '/marketing-feed/audience/townships',
+      _audienceQuery(q: q),
+      'Gagal memuat daftar township.',
+    ))
+      _audienceOptionOf(m),
+  ];
+
+  @override
+  Future<List<FeedAudienceOption>> getAudienceTeams({
+    int? townshipId,
+    String? q,
+  }) async => [
+    for (final m in await _audienceItems(
+      '/marketing-feed/audience/teams',
+      _audienceQuery(townshipId: townshipId, q: q),
+      'Gagal memuat daftar tim.',
+    ))
+      _audienceOptionOf(m),
+  ];
+
+  FeedAudienceTreeNode _treeNodeOf(Map<String, dynamic> m) =>
+      FeedAudienceTreeNode(
+        key: (m['key'] ?? '') as String,
+        id: (m['id'] as num?)?.toInt(),
+        name: (m['name'] ?? '') as String,
+        jabatan: m['jabatan'] as String?,
+        userId: (m['user_id'] as num?)?.toInt(),
+        selectable: m['selectable'] == true,
+        isGroup: m['is_group'] == true,
+        children: [
+          for (final c in (m['children'] as List? ?? const []))
+            if (c is Map) _treeNodeOf(Map<String, dynamic>.from(c)),
+        ],
+      );
+
+  @override
+  Future<List<FeedAudienceTreeNode>> getAudienceSubtreeRoots({
+    int? townshipId,
+    int? teamId,
+    String? q,
+  }) async {
+    const fallback = 'Gagal memuat subtree.';
+    try {
+      final response = await dio.get(
+        '/marketing-feed/audience/subtree-roots',
+        queryParameters: _audienceQuery(
+          townshipId: townshipId,
+          teamId: teamId,
+          q: q,
+        ),
+      );
+      final body = response.data;
+      if (body is Map && body['status'] == true && body['data'] is Map) {
+        final tree = (body['data'] as Map)['tree'] as List? ?? const [];
+        return [
+          for (final n in tree)
+            if (n is Map) _treeNodeOf(Map<String, dynamic>.from(n)),
+        ];
+      }
+      throw parseMarketingFeedException(body, fallback);
+    } catch (e) {
+      throw parseMarketingFeedException(e, fallback);
+    }
+  }
+
+  @override
+  Future<List<FeedAudienceOption>> getAudienceUsers({
+    int? townshipId,
+    int? teamId,
+    int? subtreeRootId,
+    String? q,
+  }) async => [
+    for (final m in await _audienceItems(
+      '/marketing-feed/audience/users',
+      _audienceQuery(
+        townshipId: townshipId,
+        teamId: teamId,
+        subtreeRootId: subtreeRootId,
+        q: q,
+      ),
+      'Gagal memuat daftar user.',
+    ))
+      _audienceOptionOf(m),
+  ];
+
+  /// Field audience untuk multipart. Hanya dipanggil kalau picker tampil (lihat aturan di dokumen Flutter).
+  void _addAudienceFields(
+    List<MapEntry<String, String>> fields,
+    FeedAudienceSelection a,
+  ) {
+    fields.add(MapEntry('audience_type', a.type.wire));
+    if (a.type == FeedAudienceType.team && a.salesTeamId != null) {
+      fields.add(MapEntry('audience_sales_team_id', '${a.salesTeamId}'));
+    }
+    if (a.type == FeedAudienceType.subtree && a.salesPersonId != null) {
+      fields.add(MapEntry('audience_sales_person_id', '${a.salesPersonId}'));
+    }
+    if (a.type == FeedAudienceType.user) {
+      for (final u in a.users) {
+        fields.add(MapEntry('audience_user_ids[]', '${u.id}'));
+      }
+    }
+  }
+
+  @override
   Future<FeedPostModel> shareMoment(ShareFeedMomentParams params) async {
     try {
       final formData = FormData();
       if (params.text.isNotEmpty) {
         formData.fields.add(MapEntry('text', params.text));
       }
+      final captionShare = params.captionShare;
+      if (captionShare != null && captionShare.isNotEmpty) {
+        formData.fields.add(MapEntry('caption_share', captionShare));
+      }
       if (params.townshipId != null) {
         formData.fields.add(
           MapEntry('township_id', params.townshipId.toString()),
+        );
+      }
+
+      // Audience dan posting atas nama hanya dikirim kalau pilihannya tampil (izin set_audience / post_as_other).
+      final audience = params.audience;
+      if (audience != null) _addAudienceFields(formData.fields, audience);
+      if (params.postedAsUserId != null) {
+        formData.fields.add(
+          MapEntry('posted_as_user_id', '${params.postedAsUserId}'),
         );
       }
 
@@ -917,6 +1126,10 @@ class MarketingFeedRemoteDataSourceImpl
       field('allow[reply]', flag(s.allowComment && s.allowReply));
       field('allow[share]', flag(s.allowShare));
 
+      // Kosong dikirim juga supaya caption share lama ikut terhapus saat diubah.
+      final captionShare = params.captionShare;
+      if (captionShare != null) field('caption_share', captionShare);
+
       switch (params.type) {
         case FeedPostType.post:
           if (params.text.isNotEmpty) field('text', params.text);
@@ -1034,6 +1247,16 @@ class MarketingFeedRemoteDataSourceImpl
     return parseFameCandidates(items);
   }
 
+  @override
+  Future<List<FameKategoriOption>> getFameKategori() async {
+    final data = await _fameGet(
+      '/marketing-feed/wall-of-fame/categories',
+      'Gagal mengambil daftar kategori.',
+    );
+    final items = (data as Map)['items'] as List? ?? const [];
+    return parseFameKategori(items);
+  }
+
   /// Field form kartu. Semua nilai dikirim sebagai string; juara dikirim dengan nama indeks winners[i][field].
   Map<String, String> _fameFields(FameCardParams p) {
     final fields = <String, String>{
@@ -1041,6 +1264,14 @@ class MarketingFeedRemoteDataSourceImpl
       'status': p.status,
       'caption': p.caption ?? '',
     };
+    final captionShare = p.captionShare;
+    if (captionShare != null) fields['caption_share'] = captionShare;
+    // Kategori dari daftar dikirim sebagai id. Kategori ketikan baru dikirim sebagai teks (server mencari nama itu dulu).
+    if (p.kategoriFameId != null) {
+      fields['kategori_fame_id'] = '${p.kategoriFameId}';
+    } else if (p.kategoriBaru != null && p.kategoriBaru!.isNotEmpty) {
+      fields['kategori_baru'] = p.kategoriBaru!;
+    }
     if (p.programId != null) fields['program_id'] = '${p.programId}';
     if (p.namaProgram != null && p.namaProgram!.isNotEmpty) {
       fields['nama_program'] = p.namaProgram!;
@@ -1070,6 +1301,30 @@ class MarketingFeedRemoteDataSourceImpl
     const fallback = 'Gagal menyimpan Wall of Fame.';
     try {
       final formData = FormData.fromMap(_fameFields(params));
+      // Picker audience tidak tampil = field tidak dikirim, audience kartu tetap.
+      final audience = params.audience;
+      if (audience != null) _addAudienceFields(formData.fields, audience);
+      // Izin aksi sama bentuknya dengan kiriman feed (allow[like] dst., 1/0).
+      final settings = params.settings;
+      if (settings != null) {
+        String flag(bool v) => v ? '1' : '0';
+        formData.fields.addAll([
+          MapEntry('allow[like]', flag(settings.allowLike)),
+          MapEntry('allow[dislike]', flag(settings.allowDislike)),
+          MapEntry('allow[comment]', flag(settings.allowComment)),
+          MapEntry('allow[reply]', flag(settings.allowComment && settings.allowReply)),
+          MapEntry('allow[share]', flag(settings.allowShare)),
+        ]);
+      }
+      // Pilihan posting atas nama dihapus = nilai kosong (server membaca kosong sebagai null).
+      if (params.sendPostedAs) {
+        formData.fields.add(
+          MapEntry(
+            'posted_as_user_id',
+            params.postedAsUserId == null ? '' : '${params.postedAsUserId}',
+          ),
+        );
+      }
       final poster = params.poster;
       if (poster != null) {
         final file = await _multipartOf(poster, 0);

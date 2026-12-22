@@ -10,7 +10,7 @@ import 'package:share_plus/share_plus.dart';
 ///
 /// - Hanya media pertama yang dibagikan, bersama caption (teks ikut di pengiriman yang sama).
 /// - Media diunduh HANYA saat tombol Bagikan ditekan, lalu disimpan di cache memori per key.
-/// - Progres ditampilkan dengan SnackBar (standar Material), bukan bottom sheet.
+/// - Saat media sedang disiapkan, layar ditutup popup loading (tidak bisa ditutup user) sampai file siap.
 /// - Setiap URL diubah menjadi XFile.fromData dengan nama dan MIME type eksplisit (.mp4 / video/mp4, .jpg / image/jpeg).
 /// - Kalau Safari memblokir share otomatis (user gesture hilang karena unduhan lama), SnackBar menampilkan aksi "Kirim"
 ///   yang memanggil share dari cache memori.
@@ -36,7 +36,7 @@ class FeedShare {
     Rect? origin,
   }) async {
     final url = post.link?.url;
-    final caption = post.plainText.trim();
+    final caption = post.plainShareText.trim();
     final poll = post.poll;
     final base = poll != null ? _pollText(caption, poll) : caption;
     final body = url == null ? base : '$base\n$url'.trim();
@@ -91,26 +91,31 @@ class FeedShare {
     final first = medias.take(1).toList();
     final messenger = ScaffoldMessenger.maybeOf(context);
 
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      const SnackBar(
-        content: Text('Menyiapkan media untuk dibagikan...'),
-        duration: Duration(minutes: 2),
-      ),
-    );
+    // Media belum ada di cache: tampilkan popup loading yang menutup layar, supaya user tidak menekan yang lain.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final needsDownload = !_isCached(cacheKey, first.length);
+    if (needsDownload) {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        useRootNavigator: true,
+        builder: (_) => const PopScope(canPop: false, child: _PreparingMediaDialog()),
+      );
+    }
 
     List<XFile> files;
     try {
       files = await _filesFor(cacheKey, filePrefix, first);
     } catch (e) {
       debugPrint('FeedShare: gagal menyiapkan media: $e');
+      if (needsDownload && navigator.canPop()) navigator.pop();
       messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
         const SnackBar(content: Text('Media gagal disiapkan untuk dibagikan.')),
       );
       return;
     }
-    messenger?.hideCurrentSnackBar();
+    if (needsDownload && navigator.canPop()) navigator.pop();
 
     await _shareFiles(
       files: files,
@@ -154,6 +159,12 @@ class FeedShare {
         ),
       );
     }
+  }
+
+  /// Sudah ada file siap bagikan untuk key ini (tidak perlu unduh ulang).
+  static bool _isCached(String cacheKey, int count) {
+    final cached = _cache[cacheKey];
+    return cached != null && cached.length == count;
   }
 
   /// File siap bagikan untuk satu key. Pakai cache kalau sudah pernah diunduh.
@@ -213,5 +224,28 @@ class FeedShare {
       final key = k.toLowerCase();
       return key.contains('signature') || key == 'sig' || key.startsWith('x-amz-');
     });
+  }
+}
+
+/// Popup loading saat media feed/Wall of Fame sedang diunduh untuk dibagikan.
+class _PreparingMediaDialog extends StatelessWidget {
+  const _PreparingMediaDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return const AlertDialog(
+      content: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+          SizedBox(width: 16),
+          Flexible(child: Text('Menyiapkan media untuk dibagikan...')),
+        ],
+      ),
+    );
   }
 }
