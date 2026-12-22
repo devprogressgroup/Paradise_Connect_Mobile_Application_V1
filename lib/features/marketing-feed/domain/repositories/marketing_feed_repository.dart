@@ -9,6 +9,7 @@ import 'package:progress_group/features/marketing-feed/domain/entities/fame_prog
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_search_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/personal_funnel_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/save_feed_post_params.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/wall_of_fame_entity.dart';
@@ -58,6 +59,7 @@ abstract class MarketingFeedRepository {
     int? teamId,
     int? subtreeRootId,
     String? q,
+    bool postedAs = false,
   });
   Future<Either<String, FeedPageEntity>> getMySubmissions({
     int page,
@@ -81,6 +83,13 @@ abstract class MarketingFeedRepository {
   });
 
   Future<Either<String, FeedPageEntity>> searchFeedPosts({
+    required String q,
+    int page,
+    int perPage,
+    String tab,
+  });
+
+  Future<Either<String, FeedSearchPeoplePageEntity>> searchFeedPeople({
     required String q,
     int page,
     int perPage,

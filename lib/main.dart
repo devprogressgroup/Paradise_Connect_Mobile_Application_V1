@@ -223,6 +223,7 @@ import 'features/marketing-feed/domain/usecases/get_feed_calendar_usecase.dart';
 import 'features/marketing-feed/domain/usecases/get_feed_drafts_usecase.dart';
 import 'features/marketing-feed/domain/usecases/get_my_profile_usecase.dart';
 import 'features/marketing-feed/presentation/state/my_profile/my_profile_cubit.dart';
+import 'features/marketing-feed/domain/usecases/search_feed_people_usecase.dart';
 import 'features/marketing-feed/domain/usecases/search_feed_posts_usecase.dart';
 import 'features/marketing-feed/presentation/state/feed_report/feed_report_cubit.dart';
 import 'features/marketing-feed/presentation/state/feed_search/feed_search_cubit.dart';
@@ -770,6 +771,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final searchFeedPostsUseCase = SearchFeedPostsUseCase(
       marketingFeedRepository,
     );
+    final searchFeedPeopleUseCase = SearchFeedPeopleUseCase(
+      marketingFeedRepository,
+    );
 
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
@@ -1163,6 +1167,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               BlocProvider(
                 create: (_) => FeedSearchCubit(
                   searchFeedPostsUseCase: searchFeedPostsUseCase,
+                  searchFeedPeopleUseCase: searchFeedPeopleUseCase,
                 ),
               ),
               BlocProvider(

@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/utils/widget/shimmer_loading.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
-import 'package:progress_group/core/utils/widget/custom_header.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_search_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/fame_focus.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_search/feed_search_cubit.dart';
 
-/// Pencarian kiriman: caption, judul/channel/deskripsi link, dan nama pembuat.
+/// Pencarian Marketing Feed gaya Facebook: kolom cari di atas, tab Semua / Postingan / Orang di bawahnya.
 class FeedSearchPage extends StatefulWidget {
   const FeedSearchPage({super.key});
 
@@ -29,83 +29,126 @@ class _FeedSearchPageState extends State<FeedSearchPage> {
 
   void _submit() => context.read<FeedSearchCubit>().search(_controller.text);
 
+  void _selectTab(int index) =>
+      context.read<FeedSearchCubit>().selectTab(FeedSearchTab.values[index]);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            customHeader(context, 'Cari', isBack: true),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _submit(),
-                decoration: InputDecoration(
-                  hintText: 'Cari judul, caption, channel, atau nama',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.arrow_forward),
-                    onPressed: _submit,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  isDense: true,
+        child: DefaultTabController(
+          length: FeedSearchTab.values.length,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 12, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _submit(),
+                        decoration: InputDecoration(
+                          hintText: 'Cari kiriman, orang, atau Wall of Fame',
+                          hintStyle: const TextStyle(fontSize: 14, color: Color(grey2Color)),
+                          prefixIcon: const Icon(Icons.search, size: 20, color: Color(grey2Color)),
+                          filled: true,
+                          fillColor: const Color(grey10Color),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Expanded(
-              child: BlocBuilder<FeedSearchCubit, FeedSearchState>(
-                builder: (context, state) {
-                  switch (state.status) {
-                    case FeedSearchStatus.initial:
-                      return const _Hint('Ketik kata kunci lalu tekan cari.');
-                    case FeedSearchStatus.loading:
-                      return buildPostFeedShimmer();
-                    case FeedSearchStatus.error:
-                      return _Hint(
-                        state.errorMessage ?? 'Gagal mencari kiriman.',
-                      );
-                    case FeedSearchStatus.loaded:
-                      if (state.items.isEmpty && state.fame.isEmpty) {
-                        return _Hint(
-                          'Tidak ada kiriman yang cocok dengan "${state.query}".',
-                        );
-                      }
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                        children: [
-                          if (state.fame.isNotEmpty) ...[
-                            const Text(
-                              'Wall of Fame',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Color(grey2Color),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            for (final card in state.fame) ...[
-                              _FameResultTile(card: card),
-                              const Divider(height: 16, color: Color(grey10Color)),
-                            ],
-                          ],
-                          for (final post in state.items) ...[
-                            _ResultTile(post: post),
-                            const Divider(height: 16, color: Color(grey10Color)),
-                          ],
-                        ],
-                      );
-                  }
-                },
+              BlocBuilder<FeedSearchCubit, FeedSearchState>(
+                buildWhen: (a, b) => a.tab != b.tab,
+                builder: (context, state) => TabBar(
+                  onTap: _selectTab,
+                  labelColor: const Color(primaryColor),
+                  unselectedLabelColor: const Color(grey2Color),
+                  indicatorColor: const Color(primaryColor),
+                  labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  tabs: [for (final t in FeedSearchTab.values) Tab(text: t.label)],
+                ),
               ),
-            ),
-          ],
+              const Divider(height: 1, color: Color(grey10Color)),
+              Expanded(
+                child: BlocBuilder<FeedSearchCubit, FeedSearchState>(
+                  builder: (context, state) {
+                    switch (state.status) {
+                      case FeedSearchStatus.initial:
+                        return const _Hint('Ketik kata kunci lalu tekan cari.');
+                      case FeedSearchStatus.loading:
+                        return buildPostFeedShimmer();
+                      case FeedSearchStatus.error:
+                        return _Hint(state.errorMessage ?? 'Gagal mencari.');
+                      case FeedSearchStatus.loaded:
+                        return _buildResults(state);
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildResults(FeedSearchState state) {
+    if (state.isEmptyResult) {
+      final what = state.tab == FeedSearchTab.people ? 'orang' : 'kiriman';
+      return _Hint('Tidak ada $what yang cocok dengan "${state.query}".');
+    }
+
+    if (state.tab == FeedSearchTab.people) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          for (final person in state.people) ...[
+            _PersonTile(person: person),
+            const Divider(height: 1, color: Color(grey10Color)),
+          ],
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        if (state.fame.isNotEmpty) ...[
+          const Text(
+            'Wall of Fame',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(grey2Color),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final card in state.fame) ...[
+            _FameResultTile(card: card),
+            const Divider(height: 16, color: Color(grey10Color)),
+          ],
+        ],
+        for (final post in state.items) ...[
+          _ResultTile(post: post),
+          const Divider(height: 16, color: Color(grey10Color)),
+        ],
+      ],
     );
   }
 }
@@ -130,6 +173,92 @@ class _Hint extends StatelessWidget {
   }
 }
 
+/// Satu orang di tab "Orang". Tap membuka profil orang itu.
+class _PersonTile extends StatelessWidget {
+  final FeedSearchPersonEntity person;
+
+  const _PersonTile({required this.person});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => context.pushNamed(
+        'marketingFeedProfile',
+        queryParameters: {'user_id': '${person.id}'},
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            _PersonAvatar(person: person),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    person.name.isEmpty ? '(tanpa nama)' : person.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    person.postCount == 0 ? 'Belum ada kiriman' : '${person.postCount} kiriman',
+                    style: const TextStyle(fontSize: 12, color: Color(grey2Color)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonAvatar extends StatelessWidget {
+  final FeedSearchPersonEntity person;
+
+  const _PersonAvatar({required this.person});
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = person.photoUrl ?? '';
+    final initials = person.initials.isNotEmpty
+        ? person.initials
+        : (person.name.isNotEmpty ? person.name.substring(0, 1).toUpperCase() : '?');
+    final fallback = Container(
+      color: const Color(grey10Color),
+      alignment: Alignment.center,
+      child: Text(
+        initials,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: Color(primaryColor),
+        ),
+      ),
+    );
+
+    return ClipOval(
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: photo.isEmpty
+            ? fallback
+            : Image.network(
+                photo,
+                headers: AuthTokenCache.getAuthHeadersFor(photo),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => fallback,
+              ),
+      ),
+    );
+  }
+}
+
 /// Hasil pencarian untuk kartu Wall of Fame. Tap membuka Home dan menyorot kartu itu.
 class _FameResultTile extends StatelessWidget {
   final FameListCardEntity card;
@@ -140,7 +269,8 @@ class _FameResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = card.program.trim().isNotEmpty ? card.program : card.kategori;
     final sub = [card.kategori, if (card.periode != null && card.periode!.isNotEmpty) card.periode!].join(' · ');
-    final thumb = card.mediaUrl != null && !card.isVideo ? card.mediaUrl : null;
+    // Thumbnail gambar dari backend. Tanpa thumbnail (atau video), pakai piala; URL asli tidak dimuat di sini.
+    final thumb = (card.mediaThumbUrl ?? '').isNotEmpty ? card.mediaThumbUrl : null;
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -209,8 +339,10 @@ class _ResultTile extends StatelessWidget {
     final linkTitle = link?.title.trim() ?? '';
     final title = linkTitle.isNotEmpty ? linkTitle : post.text;
     final channel = link?.channel ?? '';
-    final thumb = post.media.isNotEmpty && !post.media.first.isVideo
-        ? post.media.first.url
+    // Thumbnail kecil dari backend; kalau belum ada, URL asli.
+    final media = post.media.isNotEmpty ? post.media.first : null;
+    final thumb = media != null && !media.isVideo
+        ? ((media.thumbUrl ?? '').isNotEmpty ? media.thumbUrl : media.url)
         : null;
     final by = [post.author.name, if (channel.isNotEmpty) channel].join(' · ');
 

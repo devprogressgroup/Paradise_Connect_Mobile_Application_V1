@@ -9,6 +9,9 @@ import 'package:progress_group/features/marketing-feed/domain/entities/feed_post
 import 'package:progress_group/features/marketing-feed/domain/entities/save_feed_post_params.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/calendar/calendar_route_args.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_compose/feed_compose_cubit.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_audience/feed_audience_lookup.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_audience_picker.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_compose_fields.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_moderator_form_scaffold.dart';
@@ -43,7 +46,11 @@ class FeedPollFormPage extends StatefulWidget {
 
 class _FeedPollFormPageState extends State<FeedPollFormPage> {
   late final TextEditingController _questionController;
-  late final TextEditingController _captionShareController;
+
+  // Posting atas nama hanya untuk jalur sales (kiriman baru). Izin dari server: post_as_other.
+  FeedAbilities? _abilities;
+  FeedAudienceOption? _postedAs;
+  bool get _salesPath => widget.post == null && !widget.fromCalendar;
   final _newAnswerController = TextEditingController();
   final _newAnswerFocus = FocusNode();
   late final List<TextEditingController> _answerControllers;
@@ -60,7 +67,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     final post = widget.post;
     final poll = post?.poll;
     _questionController = TextEditingController(text: post?.plainText ?? '');
-    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
+    if (_salesPath) _loadAbilities();
     _answerControllers = (poll?.options.map((o) => o.label) ?? const ['', ''])
         .map((label) => TextEditingController(text: label))
         .toList();
@@ -80,13 +87,20 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
   @override
   void dispose() {
     _questionController.dispose();
-    _captionShareController.dispose();
     _newAnswerController.dispose();
     _newAnswerFocus.dispose();
     for (final c in _answerControllers) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _loadAbilities() async {
+    final r = await FeedAudienceLookup.instance.abilities();
+    if (!mounted) return;
+    setState(() {
+      r.fold<void>((e) => _abilities = null, (v) => _abilities = v);
+    });
   }
 
   void _showMessage(String message) {
@@ -110,6 +124,10 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
   }
 
   void _save(bool asDraft) {
+    // Backend belum menerima posting atas nama untuk polling; jangan diam-diam tayang sebagai diri sendiri.
+    if (_salesPath && _postedAs != null) {
+      return _showMessage('Posting atas nama untuk polling belum didukung.');
+    }
     final question = _questionController.text.trim();
     final answers = [
       ..._answerControllers.map((c) => c.text.trim()),
@@ -136,7 +154,6 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
         postId: widget.post?.id,
         type: FeedPostType.poll,
         text: question,
-        captionShare: _captionShareController.text.trim(),
         media: media,
         pollOptions: answers,
         pollMultiple: _multiple,
@@ -176,6 +193,15 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
           : 'Publikasikan Poll',
       onSave: _save,
       children: [
+        if (_salesPath && _abilities?.postAsOther == true) ...[
+          const FeedFormLabel('Posting atas nama'),
+          const SizedBox(height: 8),
+          FeedPostAsPicker(
+            value: _postedAs,
+            onChanged: (u) => setState(() => _postedAs = u),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (widget.post == null) ...[
           FeedCreateTabs(
             current: FeedCreateTab.polling,
@@ -258,8 +284,6 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
           onChanged: (id) => setState(() => _townshipId = id),
           townships: feedModeratorTownshipOptions,
         ),
-        const SizedBox(height: 12),
-        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

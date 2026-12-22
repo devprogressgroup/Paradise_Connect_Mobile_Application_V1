@@ -26,7 +26,6 @@ import 'package:progress_group/features/marketing-feed/presentation/state/market
 import 'package:progress_group/features/marketing-feed/presentation/state/marketing_feed/marketing_feed_state.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_comment_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_grid_tile.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_fullscreen.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_avatar.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_manage_card.dart';
@@ -35,10 +34,14 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_review_actions.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
 import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
+import 'package:progress_group/features/marketing-feed/presentation/pages/detail/index.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/progress_funnel_card.dart';
 
 /// Toggle tampilan list/grid di Home. Dimatikan dulu; ubah ke true untuk menampilkannya lagi.
-const bool kShowFeedViewToggle = false;
+const bool kShowFeedViewToggle = true;
+
+/// Kartu Wall of Fame (postingan type fame) di Home. Dimatikan sementara untuk debug; ubah ke true untuk menampilkannya lagi.
+const bool kShowFameInFeed = true;
 
 /// Home = Marketing Feed: ajakan bagikan momen, Progress Kamu, Wall of Fame, lalu aliran feed.
 /// Dashboard lama sekarang ada di menu Report (`/report`).
@@ -277,7 +280,7 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
       child: Column(
         children: [
           _buildHeader(),
-          if (kShowFeedViewToggle) _buildViewToggle(),
+          _buildSearchBar(),
           Expanded(
             child: Stack(
               children: [
@@ -324,13 +327,9 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
                 AnalyticsService.logEvent('marketing_feed_open_menu');
                 Scaffold.of(context).openDrawer();
               },
-              iconLeft2: Icons.search,
-              iconLeft2OnTap: () {
-                AnalyticsService.logEvent('marketing_feed_open_search');
-                context.pushNamed('marketingFeedSearch');
-              },
               // Kalender Jadwal hanya untuk moderator (permission Modify).
               extraActions: [
+                if (kShowFeedViewToggle) _buildViewToggleButton(),
                 if (PermissionsHelper.canViewMarketingCalendar)
                   IconButton(
                     tooltip: 'Kalender Jadwal',
@@ -517,10 +516,12 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     final postById = {
       for (final p in [...state.pinnedPosts, ...state.posts]) p.id: p,
     };
+    // Kosong saat kShowFameInFeed = false: daftar dan grid otomatis melewati kartu fame.
     final fameById = {
-      for (final prog in state.famePrograms)
-        for (final cat in prog.categories)
-          for (final e in cat.entries) e.id: e,
+      if (kShowFameInFeed)
+        for (final prog in state.famePrograms)
+          for (final cat in prog.categories)
+            for (final e in cat.entries) e.id: e,
     };
 
     final children = <Widget>[
@@ -562,33 +563,46 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     );
   }
 
-  /// Pilihan tampilan list/grid di bawah header.
-  Widget _buildViewToggle() {
+  /// Kolom pencarian di bawah header. Bukan input langsung: ketuk untuk membuka halaman cari.
+  Widget _buildSearchBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          IconButton(
-            tooltip: 'Tampilan daftar',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              Icons.view_agenda_outlined,
-              color: _gridView ? null : const Color(primaryColor),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Material(
+        color: const Color(grey10Color),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            AnalyticsService.logEvent('marketing_feed_open_search');
+            context.pushNamed('marketingFeedSearch');
+          },
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(Icons.search, size: 20, color: Color(grey2Color)),
+                SizedBox(width: 8),
+                Text(
+                  'Cari kiriman atau Wall of Fame',
+                  style: TextStyle(fontSize: 14, color: Color(grey2Color)),
+                ),
+              ],
             ),
-            onPressed: () => setState(() => _gridView = false),
           ),
-          IconButton(
-            tooltip: 'Tampilan grid',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              Icons.grid_on_rounded,
-              color: _gridView ? const Color(primaryColor) : null,
-            ),
-            onPressed: () => setState(() => _gridView = true),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+
+  /// Tombol toggle list/grid di header. Ikonnya menunjukkan tampilan yang akan dibuka (seperti Instagram).
+  Widget _buildViewToggleButton() {
+    return IconButton(
+      tooltip: _gridView ? 'Tampilan daftar' : 'Tampilan grid',
+      icon: Icon(
+        _gridView ? Icons.view_agenda_outlined : Icons.grid_on_rounded,
+        size: 24,
+      ),
+      onPressed: () => setState(() => _gridView = !_gridView),
     );
   }
 
@@ -650,7 +664,11 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
               return FeedFameGridTile(
                 key: ValueKey('grid-fame-${fame.id}'),
                 fame: fame,
-                onTap: () => _openFameMedia(fame),
+                // Tap kartu fame membuka detail dulu (bukan langsung media layar penuh).
+                onTap: () => context.pushNamed(
+                  'marketingFeedDetail',
+                  extra: fameListCardFromEntry(fame),
+                ),
               );
             },
           ),
@@ -672,14 +690,6 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     );
   }
 
-  void _openFameMedia(FameEntryEntity fame) {
-    final url = fame.mediaUrl;
-    if (url == null || url.isEmpty) return;
-    openFeedMediaFullscreen(
-      context,
-      media: [FeedMediaEntity(url: url, isVideo: fame.mediaType == 'video')],
-    );
-  }
 
   Widget _buildFeedStatus(MarketingFeedState state) {
     if (state.status == MarketingFeedStatus.error) {

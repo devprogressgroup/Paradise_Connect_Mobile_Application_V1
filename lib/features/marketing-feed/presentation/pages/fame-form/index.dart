@@ -366,6 +366,17 @@ class _FameFormPageState extends State<FameFormPage> {
       primaryLabel: _scheduledAt != null ? 'Jadwalkan' : 'Publish',
       onSave: (asDraft) => _save(asDraft),
       children: [
+        // Posting atas nama paling atas, sebelum jenis postingan. Tampil hanya kalau izin post_as_other.
+        if (_abilities?.postAsOther == true) ...[
+          FeedPostAsPicker(
+            value: _postedAs,
+            onChanged: (u) => setState(() {
+              _postedAs = u;
+              _postedAsTouched = true;
+            }),
+          ),
+          const SizedBox(height: 16),
+        ],
         // Tab Buat Konten tetap tampil di halaman ini, dengan Wall of Fame aktif (satu layout dengan Postingan/Polling/Link).
         if (card == null) ...[
           const FeedCreateTabs(current: FeedCreateTab.wallOfFame),
@@ -453,19 +464,6 @@ class _FameFormPageState extends State<FameFormPage> {
           FeedAudiencePicker(
             value: _audience,
             onChanged: (a) => setState(() => _audience = a),
-          ),
-        ],
-        // Posting atas nama kartu: tampil hanya kalau izin post_as_other.
-        if (_abilities?.postAsOther == true) ...[
-          const SizedBox(height: 12),
-          const FeedFormLabel('Posting atas nama'),
-          const SizedBox(height: 8),
-          FeedPostAsPicker(
-            value: _postedAs,
-            onChanged: (u) => setState(() {
-              _postedAs = u;
-              _postedAsTouched = true;
-            }),
           ),
         ],
         if (_abilitiesError != null) ...[

@@ -58,6 +58,9 @@ class FameListCardEntity {
   final int? mediaId;
   final String? mediaType;
   final String? mediaUrl;
+
+  /// Thumbnail gambar kecil (`media.thumb_url`). Dipakai untuk pratinjau; layar penuh tetap [mediaUrl].
+  final String? mediaThumbUrl;
   final List<FameAdminWinnerEntity> winners;
 
   /// Pembuat kartu (dari API, default "Admin" di backend). Null kalau respons tidak membawanya.
@@ -103,6 +106,7 @@ class FameListCardEntity {
     this.mediaId,
     this.mediaType,
     this.mediaUrl,
+    this.mediaThumbUrl,
     this.winners = const [],
     this.author,
   });

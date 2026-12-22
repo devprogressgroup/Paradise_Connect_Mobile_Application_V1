@@ -5,6 +5,8 @@ import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
 import 'package:progress_group/core/utils/helpers/date_helper.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_author_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_report_entity.dart';
 import 'package:progress_group/core/utils/widget/custom_header.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
@@ -57,6 +59,7 @@ FameEntryEntity fameEntryFromCard(FameListCardEntity c) {
     myReaction: c.myReaction,
     mediaType: c.mediaType,
     mediaUrl: c.mediaUrl,
+    mediaThumbUrl: c.mediaThumbUrl,
     winners: winners,
     juaraCount: winners.length,
     topRank: winners.fold<int>(
@@ -65,6 +68,48 @@ FameEntryEntity fameEntryFromCard(FameListCardEntity c) {
     ),
     reportCount: c.reportCount,
     myReport: c.myReport,
+  );
+}
+
+/// Kartu Home (FameEntryEntity) dipetakan ke bentuk daftar (FameListCardEntity) supaya bisa dibuka di halaman detail.
+FameListCardEntity fameListCardFromEntry(FameEntryEntity e) {
+  return FameListCardEntity(
+    id: e.id,
+    kategori: e.kategori,
+    program: e.programName,
+    periode: e.periodeLabel,
+    caption: e.caption,
+    captionShare: e.captionShare,
+    status: 'published',
+    publishAt: e.publishedAt,
+    mediaType: e.mediaType,
+    mediaUrl: e.mediaUrl,
+    mediaThumbUrl: e.mediaThumbUrl,
+    winners: [
+      for (final w in e.winners)
+        FameAdminWinnerEntity(
+          userId: w.userId,
+          name: w.name,
+          ranking: w.ranking,
+          peringkatLabel: w.rankLabel,
+          posisiLabel: w.posisiLabel,
+          timLabel: w.timLabel,
+        ),
+    ],
+    author: FeedAuthorEntity(
+      id: e.creatorUserId,
+      name: e.creatorName,
+      initials: e.creatorInitials,
+      badge: e.creatorBadge,
+      photoUrl: e.creatorPhotoUrl,
+    ),
+    reportCount: e.reportCount,
+    myReport: e.myReport,
+    settings: e.settings,
+    likeCount: e.likeCount,
+    dislikeCount: e.dislikeCount,
+    commentCount: e.commentCount,
+    myReaction: e.myReaction,
   );
 }
 

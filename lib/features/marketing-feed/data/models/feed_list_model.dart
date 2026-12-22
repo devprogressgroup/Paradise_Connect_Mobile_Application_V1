@@ -69,6 +69,7 @@ FameListCardEntity _parseFameCard(Map<String, dynamic> raw) {
     mediaId: (media?['id'] as num?)?.toInt(),
     mediaType: media?['type'] as String?,
     mediaUrl: media?['url'] as String?,
+    mediaThumbUrl: media?['thumb_url'] as String?,
     author: raw['author'] is Map
         ? FeedAuthorModel.fromJson(
             Map<String, dynamic>.from(raw['author'] as Map),

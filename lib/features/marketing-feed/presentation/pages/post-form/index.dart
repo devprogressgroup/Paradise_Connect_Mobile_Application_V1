@@ -296,6 +296,14 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
       primaryLabel: primaryLabel,
       onSave: _save,
       children: [
+         if (_salesPath && _showPostAs) ...[
+          const SizedBox(height: 12),
+          FeedPostAsPicker(
+            value: _postedAs,
+            onChanged: (u) => setState(() => _postedAs = u),
+          ),
+        const SizedBox(height: 8),
+        ],
         if (isNew) ...[
           FeedCreateTabs(
             current: FeedCreateTab.postingan,
@@ -370,15 +378,7 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
             onChanged: (a) => setState(() => _audience = a),
           ),
         ],
-        if (_salesPath && _showPostAs) ...[
-          const SizedBox(height: 12),
-          const FeedFormLabel('Posting atas nama'),
-          const SizedBox(height: 8),
-          FeedPostAsPicker(
-            value: _postedAs,
-            onChanged: (u) => setState(() => _postedAs = u),
-          ),
-        ],
+    
         if (_salesPath && _abilitiesError != null) ...[
           const SizedBox(height: 8),
           Text(

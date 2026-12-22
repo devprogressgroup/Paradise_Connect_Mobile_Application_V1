@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:progress_group/core/network/marketing_feed_exception.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_comment_model.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_post_model.dart';
+import 'package:progress_group/features/marketing-feed/data/models/feed_search_model.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_search_entity.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_list_model.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/data/models/personal_funnel_model.dart';
@@ -96,11 +98,13 @@ abstract class MarketingFeedRemoteDataSource {
   });
 
   /// GET /marketing-feed/audience/users — `items` [{id, name, sales_person_id}]. `id` = user_id.
+  /// [postedAs] = dropdown posting atas nama (purpose=posted_as): backend hanya mengembalikan user ber-PostAsMe.
   Future<List<FeedAudienceOption>> getAudienceUsers({
     int? townshipId,
     int? teamId,
     int? subtreeRootId,
     String? q,
+    bool postedAs = false,
   });
 
   /// GET /api/marketing-feed/my-submissions?page=&per_page=
@@ -136,11 +140,19 @@ abstract class MarketingFeedRemoteDataSource {
   /// publishAt ("yyyy-MM-dd HH:mm") wajib untuk schedule; reason wajib untuk reject.
   Future<void> decideReview(int postId, String decision, {String? reason, String? publishAt});
 
-  /// GET /api/marketing-feed/search?q= — cari kiriman (caption, judul/channel link, nama pembuat).
+  /// GET /api/marketing-feed/search?q=&tab= — tab `all` (default) atau `posts`: kiriman (+ fame di `all`).
   Future<FeedPageModel> searchFeedPosts({
     required String q,
     int page = 1,
     int perPage = 10,
+    String tab = 'all',
+  });
+
+  /// GET /api/marketing-feed/search?q=&tab=people — daftar orang (`items`: id, name, initials, photo_url, post_count).
+  Future<FeedSearchPeoplePageEntity> searchFeedPeople({
+    required String q,
+    int page = 1,
+    int perPage = 20,
   });
 
   /// GET /api/marketing-feed/stats?ids= — polling ringan untuk kiriman yang sedang terlihat.
@@ -609,15 +621,19 @@ class MarketingFeedRemoteDataSourceImpl
     int? teamId,
     int? subtreeRootId,
     String? q,
+    bool postedAs = false,
   }) async => [
     for (final m in await _audienceItems(
       '/marketing-feed/audience/users',
-      _audienceQuery(
-        townshipId: townshipId,
-        teamId: teamId,
-        subtreeRootId: subtreeRootId,
-        q: q,
-      ),
+      {
+        ..._audienceQuery(
+          townshipId: townshipId,
+          teamId: teamId,
+          subtreeRootId: subtreeRootId,
+          q: q,
+        ),
+        if (postedAs) 'purpose': 'posted_as',
+      },
       'Gagal memuat daftar user.',
     ))
       _audienceOptionOf(m),
@@ -794,11 +810,12 @@ class MarketingFeedRemoteDataSourceImpl
     required String q,
     int page = 1,
     int perPage = 10,
+    String tab = 'all',
   }) async {
     try {
       final response = await dio.get(
         '/marketing-feed/search',
-        queryParameters: {'q': q, 'page': page, 'per_page': perPage},
+        queryParameters: {'q': q, 'tab': tab, 'page': page, 'per_page': perPage},
       );
       final body = response.data;
       if (body is Map && body['status'] == true && body['data'] != null) {
@@ -809,6 +826,29 @@ class MarketingFeedRemoteDataSourceImpl
       throw parseMarketingFeedException(body, 'Gagal mencari kiriman.');
     } catch (e) {
       throw parseMarketingFeedException(e, 'Gagal mencari kiriman.');
+    }
+  }
+
+  @override
+  Future<FeedSearchPeoplePageEntity> searchFeedPeople({
+    required String q,
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    try {
+      final response = await dio.get(
+        '/marketing-feed/search',
+        queryParameters: {'q': q, 'tab': 'people', 'page': page, 'per_page': perPage},
+      );
+      final body = response.data;
+      if (body is Map && body['status'] == true && body['data'] != null) {
+        return FeedSearchPeoplePageModel.fromJson(
+          Map<String, dynamic>.from(body['data'] as Map),
+        );
+      }
+      throw parseMarketingFeedException(body, 'Gagal mencari orang.');
+    } catch (e) {
+      throw parseMarketingFeedException(e, 'Gagal mencari orang.');
     }
   }
 

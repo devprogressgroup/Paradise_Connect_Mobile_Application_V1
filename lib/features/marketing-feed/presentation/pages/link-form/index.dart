@@ -10,6 +10,9 @@ import 'package:progress_group/features/marketing-feed/domain/entities/feed_post
 import 'package:progress_group/features/marketing-feed/domain/entities/save_feed_post_params.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/calendar/calendar_route_args.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_compose/feed_compose_cubit.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_audience/feed_audience_lookup.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_audience_picker.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_compose_fields.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_create_tabs.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_moderator_form_scaffold.dart';
@@ -63,9 +66,13 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
   late final TextEditingController _channelController;
   late final TextEditingController _titleController;
   late final TextEditingController _descController;
-  late final TextEditingController _captionShareController;
   late String _platform;
   FeedMediaEntity? _thumbnail;
+
+  // Posting atas nama hanya untuk jalur sales (kiriman baru). Izin dari server: post_as_other.
+  FeedAbilities? _abilities;
+  FeedAudienceOption? _postedAs;
+  bool get _salesPath => widget.post == null && !widget.fromCalendar;
   late FeedInteractionSettings _settings;
   int? _townshipId;
   DateTime? _scheduledAt;
@@ -82,7 +89,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     _channelController = TextEditingController(text: link?.channel ?? '');
     _titleController = TextEditingController(text: link?.title ?? '');
     _descController = TextEditingController(text: link?.description ?? '');
-    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
+    if (_salesPath) _loadAbilities();
     // Hanya thumbnail hasil upload (punya id). Thumbnail YouTube otomatis dari backend (id null) diabaikan.
     final uploaded = post?.media.where((m) => m.id != null);
     _thumbnail = (uploaded?.isNotEmpty ?? false) ? uploaded!.first : null;
@@ -109,8 +116,15 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     _channelController.dispose();
     _titleController.dispose();
     _descController.dispose();
-    _captionShareController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadAbilities() async {
+    final r = await FeedAudienceLookup.instance.abilities();
+    if (!mounted) return;
+    setState(() {
+      r.fold<void>((e) => _abilities = null, (v) => _abilities = v);
+    });
   }
 
   void _showMessage(String message) {
@@ -127,6 +141,10 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
   }
 
   void _save(bool asDraft) {
+    // Backend belum menerima posting atas nama untuk link; jangan diam-diam tayang sebagai diri sendiri.
+    if (_salesPath && _postedAs != null) {
+      return _showMessage('Posting atas nama untuk link belum didukung.');
+    }
     final url = _urlController.text.trim();
     final title = _titleController.text.trim();
     // Draft boleh belum lengkap; yang tayang/terjadwal wajib URL valid + judul (dicek ulang di backend).
@@ -157,7 +175,6 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
       SaveFeedPostParams(
         postId: widget.post?.id,
         type: FeedPostType.link,
-        captionShare: _captionShareController.text.trim(),
         media: media,
         linkPlatform: _platform,
         linkUrl: url,
@@ -262,6 +279,13 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
           : 'Publikasikan',
       onSave: _save,
       children: [
+        if (_salesPath && _abilities?.postAsOther == true) ...[
+          FeedPostAsPicker(
+            value: _postedAs,
+            onChanged: (u) => setState(() => _postedAs = u),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (widget.post == null) ...[
           FeedCreateTabs(current: FeedCreateTab.link, query: _calendarQuery()),
           const SizedBox(height: 16),
@@ -328,8 +352,6 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
           onChanged: (id) => setState(() => _townshipId = id),
           townships: feedModeratorTownshipOptions,
         ),
-        const SizedBox(height: 12),
-        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

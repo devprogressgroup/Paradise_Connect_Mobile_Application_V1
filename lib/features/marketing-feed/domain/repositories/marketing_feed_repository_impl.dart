@@ -9,6 +9,7 @@ import 'package:progress_group/features/marketing-feed/domain/entities/fame_prog
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_manage_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_search_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_stats_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/personal_funnel_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/save_feed_post_params.dart';
@@ -148,6 +149,7 @@ class MarketingFeedRepositoryImpl implements MarketingFeedRepository {
     int? teamId,
     int? subtreeRootId,
     String? q,
+    bool postedAs = false,
   }) async {
     try {
       return Right(
@@ -156,6 +158,7 @@ class MarketingFeedRepositoryImpl implements MarketingFeedRepository {
           teamId: teamId,
           subtreeRootId: subtreeRootId,
           q: q,
+          postedAs: postedAs,
         ),
       );
     } catch (e) {
@@ -316,8 +319,18 @@ class MarketingFeedRepositoryImpl implements MarketingFeedRepository {
     required String q,
     int page = 1,
     int perPage = 10,
+    String tab = 'all',
   }) => _guard(
-    () => remoteDataSource.searchFeedPosts(q: q, page: page, perPage: perPage),
+    () => remoteDataSource.searchFeedPosts(q: q, page: page, perPage: perPage, tab: tab),
+  );
+
+  @override
+  Future<Either<String, FeedSearchPeoplePageEntity>> searchFeedPeople({
+    required String q,
+    int page = 1,
+    int perPage = 20,
+  }) => _guard(
+    () => remoteDataSource.searchFeedPeople(q: q, page: page, perPage: perPage),
   );
 
   @override

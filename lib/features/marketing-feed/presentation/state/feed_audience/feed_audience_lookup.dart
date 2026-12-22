@@ -37,8 +37,10 @@ class FeedAudienceLookup {
     int? townshipId,
   }) => _r.getAudienceSubtreeRoots(townshipId: townshipId);
 
+  /// [postedAs] = true untuk dropdown posting atas nama (hanya user ber-PostAsMe).
   Future<Either<MarketingFeedException, List<FeedAudienceOption>>> users({
     int? townshipId,
     String? q,
-  }) => _r.getAudienceUsers(townshipId: townshipId, q: q);
+    bool postedAs = false,
+  }) => _r.getAudienceUsers(townshipId: townshipId, q: q, postedAs: postedAs);
 }
