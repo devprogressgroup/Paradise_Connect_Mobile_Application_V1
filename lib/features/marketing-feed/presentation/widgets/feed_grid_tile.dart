@@ -3,6 +3,7 @@ import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:video_player/video_player.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/fame_program_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
@@ -70,6 +71,7 @@ class FeedPostGridTile extends StatelessWidget {
       onTap: onTap,
       content: content,
       badge: _badgeFor(media?.isVideo ?? false, mediaCount, youtubeId != null),
+      restricted: post.audienceType != FeedAudienceType.all,
     );
   }
 
@@ -266,7 +268,15 @@ class _GridTileFrame extends StatelessWidget {
   final Widget content;
   final IconData? badge;
 
-  const _GridTileFrame({required this.onTap, required this.content, this.badge});
+  /// Kiriman untuk audience terbatas: border warna di dalam tile (penanda bukan untuk semua orang).
+  final bool restricted;
+
+  const _GridTileFrame({
+    required this.onTap,
+    required this.content,
+    this.badge,
+    this.restricted = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -277,6 +287,14 @@ class _GridTileFrame extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           content,
+          if (restricted)
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(primaryColor), width: 2),
+                ),
+              ),
+            ),
           if (badge != null)
             Positioned(
               top: 4,

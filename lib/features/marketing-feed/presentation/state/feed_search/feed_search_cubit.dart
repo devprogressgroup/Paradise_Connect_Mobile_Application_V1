@@ -52,6 +52,8 @@ class FeedSearchCubit extends Cubit<FeedSearchState> {
     final query = q.trim();
     final activeTab = tab ?? state.tab;
     if (query.isEmpty) {
+      // Batalkan request yang masih berjalan supaya hasilnya tidak muncul lagi.
+      _requestSeq++;
       emit(FeedSearchState(tab: activeTab));
       return;
     }

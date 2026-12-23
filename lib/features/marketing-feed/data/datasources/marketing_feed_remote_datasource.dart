@@ -577,6 +577,8 @@ class MarketingFeedRemoteDataSourceImpl
         name: (m['name'] ?? '') as String,
         jabatan: m['jabatan'] as String?,
         userId: (m['user_id'] as num?)?.toInt(),
+        value: m['value'] as String?,
+        teamId: (m['team_id'] as num?)?.toInt(),
         selectable: m['selectable'] == true,
         isGroup: m['is_group'] == true,
         children: [
@@ -648,8 +650,26 @@ class MarketingFeedRemoteDataSourceImpl
     if (a.type == FeedAudienceType.team && a.salesTeamId != null) {
       fields.add(MapEntry('audience_sales_team_id', '${a.salesTeamId}'));
     }
-    if (a.type == FeedAudienceType.subtree && a.salesPersonId != null) {
-      fields.add(MapEntry('audience_sales_person_id', '${a.salesPersonId}'));
+    if (a.type == FeedAudienceType.subtree) {
+      if (a.subtrees.isNotEmpty) {
+        // Satu root sales: sales_person_id (+ sales_team_id). Root non-sales: user_id. Grup tim: team_id.
+        for (var i = 0; i < a.subtrees.length; i++) {
+          final p = a.subtrees[i];
+          if (p.isTeam) {
+            fields.add(MapEntry('audience_subtrees[$i][team_id]', '${p.teamId}'));
+          } else if (p.isUser) {
+            fields.add(MapEntry('audience_subtrees[$i][user_id]', '${p.userId}'));
+          } else {
+            fields.add(MapEntry('audience_subtrees[$i][sales_person_id]', '${p.salesPersonId}'));
+            if (p.salesTeamId != null) {
+              fields.add(MapEntry('audience_subtrees[$i][sales_team_id]', '${p.salesTeamId}'));
+            }
+          }
+        }
+      } else if (a.salesPersonId != null) {
+        // Data lama: satu root tanpa daftar subtrees.
+        fields.add(MapEntry('audience_sales_person_id', '${a.salesPersonId}'));
+      }
     }
     if (a.type == FeedAudienceType.user) {
       for (final u in a.users) {
@@ -662,8 +682,24 @@ class MarketingFeedRemoteDataSourceImpl
   Future<FeedPostModel> shareMoment(ShareFeedMomentParams params) async {
     try {
       final formData = FormData();
-      if (params.text.isNotEmpty) {
-        formData.fields.add(MapEntry('text', params.text));
+      // Jenis kiriman: post, poll, atau link (backend /submit menerima ketiganya).
+      formData.fields.add(MapEntry('type', params.type.name));
+      switch (params.type) {
+        case FeedPostType.post:
+          if (params.text.isNotEmpty) {
+            formData.fields.add(MapEntry('text', params.text));
+          }
+        case FeedPostType.poll:
+          formData.fields.add(MapEntry('question', params.text));
+          for (final option in params.pollOptions) {
+            formData.fields.add(MapEntry('options[]', option));
+          }
+          formData.fields.add(MapEntry('multiple', params.pollMultiple ? '1' : '0'));
+        case FeedPostType.link:
+          formData.fields.add(MapEntry('link[url]', params.linkUrl));
+          formData.fields.add(MapEntry('link[channel]', params.linkChannel));
+          formData.fields.add(MapEntry('link[title]', params.linkTitle));
+          formData.fields.add(MapEntry('link[desc]', params.linkDescription));
       }
       final captionShare = params.captionShare;
       if (captionShare != null && captionShare.isNotEmpty) {

@@ -7,7 +7,6 @@ import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_search_entity.dart';
-import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/fame_focus.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_search/feed_search_cubit.dart';
 
 /// Pencarian Marketing Feed gaya Facebook: kolom cari di atas, tab Semua / Postingan / Orang di bawahnya.
@@ -54,8 +53,12 @@ class _FeedSearchPageState extends State<FeedSearchPage> {
                         autofocus: true,
                         textInputAction: TextInputAction.search,
                         onSubmitted: (_) => _submit(),
+                        // Teks dihapus: kembali ke keadaan awal, hasil lama tidak tertahan.
+                        onChanged: (v) {
+                          if (v.trim().isEmpty) _submit();
+                        },
                         decoration: InputDecoration(
-                          hintText: 'Cari kiriman, orang, atau Wall of Fame',
+                          hintText: 'Cari postingan atau orang',
                           hintStyle: const TextStyle(fontSize: 14, color: Color(grey2Color)),
                           prefixIcon: const Icon(Icons.search, size: 20, color: Color(grey2Color)),
                           filled: true,
@@ -274,10 +277,7 @@ class _FameResultTile extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: () {
-        FameFocus.cardId.value = card.id;
-        context.go('/');
-      },
+      onTap: () => context.pushNamed('marketingFeedDetail', extra: card),
       child: Row(
         children: [
           ClipRRect(

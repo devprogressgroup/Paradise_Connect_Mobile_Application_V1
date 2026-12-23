@@ -231,12 +231,13 @@ FeedManageCard fameListCard({
   Widget? footer,
   List<FeedCardAction>? menu,
 }) {
-  final url = card.mediaUrl;
+  // Video: frame pertama dari URL video. Gambar: thumbnail; tanpa thumbnail pakai piala (URL asli ±11 MB).
+  final src = card.isVideo ? card.mediaUrl : (card.mediaThumbUrl ?? '');
   final created = card.submittedAt;
   return FeedManageCard(
-    thumbnail: url != null
+    thumbnail: (src ?? '').isNotEmpty
         ? FeedMediaView(
-            media: FeedMediaEntity(url: url, isVideo: card.isVideo),
+            media: FeedMediaEntity(url: src, isVideo: card.isVideo),
             compact: true,
           )
         : const ColoredBox(

@@ -35,7 +35,7 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
 import 'package:progress_group/features/marketing-feed/presentation/feed_share.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/detail/index.dart';
-import 'package:progress_group/features/marketing-feed/presentation/widgets/progress_funnel_card.dart';
+// import 'package:progress_group/features/marketing-feed/presentation/widgets/progress_funnel_card.dart';
 
 /// Toggle tampilan list/grid di Home. Dimatikan dulu; ubah ke true untuk menampilkannya lagi.
 const bool kShowFeedViewToggle = true;
@@ -216,17 +216,29 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _FabChoiceTile(
-                icon: Icons.edit_square,
-                color: const Color(successColor),
-                title: 'Post Baru',
-                subtitle: 'Tulis postingan, polling, atau link baru',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _open('marketingFeedPostForm');
-                },
-              ),
-              const SizedBox(height: 8),
+              // Post Baru hanya untuk yang punya izin membuat postingan, polling, atau link.
+              // Dibuka ke form pertama yang diizinkan (route form menolak tanpa izin yang sesuai).
+              if (PermissionsHelper.canCreateMarketingPost ||
+                  PermissionsHelper.canCreateMarketingPoll ||
+                  PermissionsHelper.canCreateMarketingLink) ...[
+                _FabChoiceTile(
+                  icon: Icons.edit_square,
+                  color: const Color(successColor),
+                  title: 'Post Baru',
+                  subtitle: 'Tulis postingan, polling, atau link baru',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _open(
+                      PermissionsHelper.canCreateMarketingPost
+                          ? 'marketingFeedPostForm'
+                          : PermissionsHelper.canCreateMarketingPoll
+                          ? 'marketingFeedPollForm'
+                          : 'marketingFeedLinkForm',
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
               _FabChoiceTile(
                 icon: Icons.folder_open_rounded,
                 color: const Color(primaryColor),
@@ -239,6 +251,21 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
                   _openSubmissions();
                 },
               ),
+              // Kalender Jadwal hanya untuk moderator (permission Modify).
+              if (PermissionsHelper.canViewMarketingCalendar) ...[
+                const SizedBox(height: 8),
+                _FabChoiceTile(
+                  icon: Icons.calendar_month_outlined,
+                  color: const Color(orangeAccentColor),
+                  title: 'Kalender Jadwal',
+                  subtitle: 'Lihat jadwal tayang kiriman',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    AnalyticsService.logEvent('marketing_feed_open_calendar');
+                    _open('marketingFeedCalendar');
+                  },
+                ),
+              ],
             ],
           ),
         ),
@@ -280,7 +307,6 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
       child: Column(
         children: [
           _buildHeader(),
-          _buildSearchBar(),
           Expanded(
             child: Stack(
               children: [
@@ -327,18 +353,17 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
                 AnalyticsService.logEvent('marketing_feed_open_menu');
                 Scaffold.of(context).openDrawer();
               },
-              // Kalender Jadwal hanya untuk moderator (permission Modify).
+              // Cari dan toggle list/grid berdampingan. Kalender Jadwal ada di menu tombol + (FAB).
               extraActions: [
+                IconButton(
+                  tooltip: 'Cari',
+                  icon: const Icon(Icons.search, size: 24),
+                  onPressed: () {
+                    AnalyticsService.logEvent('marketing_feed_open_search');
+                    context.pushNamed('marketingFeedSearch');
+                  },
+                ),
                 if (kShowFeedViewToggle) _buildViewToggleButton(),
-                if (PermissionsHelper.canViewMarketingCalendar)
-                  IconButton(
-                    tooltip: 'Kalender Jadwal',
-                    icon: const Icon(Icons.calendar_month_outlined, size: 24),
-                    onPressed: () {
-                      AnalyticsService.logEvent('marketing_feed_open_calendar');
-                      _open('marketingFeedCalendar');
-                    },
-                  ),
               ],
               iconLeft: Icons.notifications_none_rounded,
               showBadgeLeft: showBadge,
@@ -525,11 +550,11 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     };
 
     final children = <Widget>[
-      // Progress Kamu: di paling atas Home (sesuai prototype), di atas kiriman dan Wall of Fame.
-      ProgressFunnelCard(
-        funnel: state.funnel,
-        onOpenReport: () => context.pushNamed('report'),
-      ),
+      // // Progress Kamu: di paling atas Home (sesuai prototype), di atas kiriman dan Wall of Fame.
+      // ProgressFunnelCard(
+      //   funnel: state.funnel,
+      //   onOpenReport: () => context.pushNamed('report'),
+      // ),
       if (state.homeOrder.isEmpty) _buildFeedStatus(state),
       for (final ref in state.homeOrder)
         if (ref.type == 'post' && postById[ref.id] != null)
@@ -563,43 +588,12 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
     );
   }
 
-  /// Kolom pencarian di bawah header. Bukan input langsung: ketuk untuk membuka halaman cari.
-  Widget _buildSearchBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Material(
-        color: const Color(grey10Color),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            AnalyticsService.logEvent('marketing_feed_open_search');
-            context.pushNamed('marketingFeedSearch');
-          },
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Icon(Icons.search, size: 20, color: Color(grey2Color)),
-                SizedBox(width: 8),
-                Text(
-                  'Cari kiriman atau Wall of Fame',
-                  style: TextStyle(fontSize: 14, color: Color(grey2Color)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   /// Tombol toggle list/grid di header. Ikonnya menunjukkan tampilan yang akan dibuka (seperti Instagram).
   Widget _buildViewToggleButton() {
     return IconButton(
       tooltip: _gridView ? 'Tampilan daftar' : 'Tampilan grid',
       icon: Icon(
-        _gridView ? Icons.view_agenda_outlined : Icons.grid_on_rounded,
+        _gridView ? Icons.view_stream_rounded : Icons.dashboard_rounded,
         size: 24,
       ),
       onPressed: () => setState(() => _gridView = !_gridView),
@@ -629,10 +623,11 @@ class _MarketingFeedPageState extends State<MarketingFeedPage> with RouteAware {
           sliver: SliverToBoxAdapter(
             child: Column(
               children: [
-                ProgressFunnelCard(
-                  funnel: state.funnel,
-                  onOpenReport: () => context.pushNamed('report'),
-                ),
+                // Progress Kamu disembunyikan sementara.
+                // ProgressFunnelCard(
+                //   funnel: state.funnel,
+                //   onOpenReport: () => context.pushNamed('report'),
+                // ),
                 if (state.homeOrder.isEmpty) _buildFeedStatus(state),
               ],
             ),

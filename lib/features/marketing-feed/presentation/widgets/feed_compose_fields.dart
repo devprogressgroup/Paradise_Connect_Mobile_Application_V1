@@ -505,12 +505,12 @@ class FeedCaptionShareField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const FeedFormLabel('Caption Share (opsional)'),
+        const FeedFormLabel('Teks saat dibagikan (opsional)'),
         const SizedBox(height: 8),
         TextField(
           controller: controller,
-          minLines: 1,
           maxLines: 3,
+          style: const TextStyle(fontSize: 13.5),
           decoration: feedInputDecoration(
             hintText: 'Kosong = saat dibagikan pakai caption utama',
           ),

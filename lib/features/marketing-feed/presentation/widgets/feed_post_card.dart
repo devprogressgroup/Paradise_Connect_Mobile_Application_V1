@@ -5,6 +5,7 @@ import 'package:progress_group/core/utils/helpers/date_helper.dart';
 import 'package:progress_group/core/utils/helpers/initial_name_helper.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_author_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_comment_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_stats_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/feed_live_stats.dart';
@@ -99,7 +100,18 @@ class FeedPostCard extends StatelessWidget {
             ),
           ],
         )
-      : feedCardDecoration();
+      : _audienceBorder(feedCardDecoration());
+
+  /// Kiriman untuk audience terbatas (bukan Semua) diberi border warna sebagai penanda bukan untuk semua orang.
+  BoxDecoration _audienceBorder(BoxDecoration base) {
+    if (post.audienceType == FeedAudienceType.all) return base;
+    return BoxDecoration(
+      color: base.color,
+      borderRadius: base.borderRadius,
+      boxShadow: base.boxShadow,
+      border: Border.all(color: const Color(primaryColor), width: 1.5),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -448,11 +460,9 @@ class FeedPostCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // YouTube yang tidak diputar inline (web) tetap thumbnail 16:9; website banner pendek.
-                if (youtubeId == null && link.isYoutube)
-                  AspectRatio(aspectRatio: 1, child: cover)
-                else if (youtubeId == null)
-                  SizedBox(height: 132, width: double.infinity, child: cover),
+                // YouTube dan link website sama-sama thumbnail 1:1 (square), seperti di grid.
+                if (youtubeId == null)
+                  AspectRatio(aspectRatio: 1, child: cover),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   child: Column(

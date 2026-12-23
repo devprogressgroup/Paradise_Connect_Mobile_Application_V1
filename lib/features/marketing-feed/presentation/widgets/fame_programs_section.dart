@@ -341,21 +341,14 @@ class _FameEntryTileState extends State<FameEntryTile> {
     final when = entry.publishedAt == null
         ? ''
         : DateHelper.timeAgo(entry.publishedAt!);
-    final openable = entry.creatorUserId > 0;
-    void openCreatorProfile() {
-      context.pushNamed(
-        'marketingFeedProfile',
-        queryParameters: {'user_id': '${entry.creatorUserId}'},
-      );
-    }
-
+    // Tap header tidak membuka profil: author.id kartu fame masih id pembuat asli, bukan penulis
+    // yang dipilih saat posting atas nama (lihat dokumen audience, bagian 9). Dibuka lagi setelah backend beres.
     return Row(
       children: [
-        // Avatar dan nama pembuat satu area tap menuju profil (jika ada user id dari backend).
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: openable ? openCreatorProfile : null,
+            onTap: null,
             child: Row(
               children: [
         FeedAvatar(

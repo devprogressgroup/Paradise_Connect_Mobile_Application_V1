@@ -46,10 +46,12 @@ class FeedPollFormPage extends StatefulWidget {
 
 class _FeedPollFormPageState extends State<FeedPollFormPage> {
   late final TextEditingController _questionController;
+  late final TextEditingController _captionShareController;
 
   // Posting atas nama hanya untuk jalur sales (kiriman baru). Izin dari server: post_as_other.
   FeedAbilities? _abilities;
   FeedAudienceOption? _postedAs;
+  FeedAudienceSelection _audience = const FeedAudienceSelection();
   bool get _salesPath => widget.post == null && !widget.fromCalendar;
   final _newAnswerController = TextEditingController();
   final _newAnswerFocus = FocusNode();
@@ -67,6 +69,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     final post = widget.post;
     final poll = post?.poll;
     _questionController = TextEditingController(text: post?.plainText ?? '');
+    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
     if (_salesPath) _loadAbilities();
     _answerControllers = (poll?.options.map((o) => o.label) ?? const ['', ''])
         .map((label) => TextEditingController(text: label))
@@ -87,6 +90,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
   @override
   void dispose() {
     _questionController.dispose();
+    _captionShareController.dispose();
     _newAnswerController.dispose();
     _newAnswerFocus.dispose();
     for (final c in _answerControllers) {
@@ -123,11 +127,17 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     controller.dispose();
   }
 
-  void _save(bool asDraft) {
-    // Backend belum menerima posting atas nama untuk polling; jangan diam-diam tayang sebagai diri sendiri.
-    if (_salesPath && _postedAs != null) {
-      return _showMessage('Posting atas nama untuk polling belum didukung.');
+  bool get _showAudience => _abilities?.setAudience == true;
+
+  /// Audience yang dipilih harus lengkap sebelum dikirim (sama dengan aturan server).
+  String? _audienceError(FeedAudienceSelection a) {
+    if (a.type == FeedAudienceType.subtree && a.subtrees.isEmpty && a.salesPersonId == null) {
+      return 'Centang minimal satu root subtree.';
     }
+    return null;
+  }
+
+  void _save(bool asDraft) {
     final question = _questionController.text.trim();
     final answers = [
       ..._answerControllers.map((c) => c.text.trim()),
@@ -149,6 +159,38 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
     AnalyticsService.logEvent(
       asDraft ? 'marketing_feed_poll_draft' : 'marketing_feed_poll_submit',
     );
+    // Kiriman baru (jalur sales): audience dan posting atas nama lewat /submit, sama seperti post.
+    if (_salesPath) {
+      if (_abilities == null) {
+        return _showMessage('Izin audience sedang dimuat, coba lagi sebentar.');
+      }
+      final audience = _showAudience ? _audience : null;
+      if (audience != null) {
+        final audienceError = _audienceError(audience);
+        if (audienceError != null) return _showMessage(audienceError);
+      }
+      context.read<FeedComposeCubit>().shareMoment(
+        ShareFeedMomentParams(
+          type: FeedPostType.poll,
+          text: question,
+          media: media,
+          pollOptions: answers,
+          pollMultiple: _multiple,
+          captionShare: _captionShareController.text.trim(),
+          townshipId: PermissionsHelper.canSetTownshipMarketingFeed
+              ? _townshipId
+              : null,
+          settings: _settings,
+          audience: audience,
+          postedAsUserId: _abilities?.postAsOther == true ? _postedAs?.id : null,
+          scheduledAt: !asDraft && PermissionsHelper.canSetScheduleMarketingFeed
+              ? scheduledAt
+              : null,
+          asDraft: asDraft,
+        ),
+      );
+      return;
+    }
     context.read<FeedComposeCubit>().savePost(
       SaveFeedPostParams(
         postId: widget.post?.id,
@@ -157,6 +199,7 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
         media: media,
         pollOptions: answers,
         pollMultiple: _multiple,
+        captionShare: _captionShareController.text.trim(),
         townshipId: _townshipId,
         settings: _settings,
         scheduledAt: scheduledAt,
@@ -179,11 +222,13 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Bisa langsung tayang = ApproveReject atau SkipReview. Selain itu submit masuk antrean review.
+    // Bisa langsung tayang = ApproveReject, SkipReview, atau sales memilih audience selain Semua.
+    // Selain itu submit masuk antrean review.
     final canPublishDirect =
         widget.fromCalendar ||
         PermissionsHelper.canApproveMarketingFeed ||
-        PermissionsHelper.canSkipReviewMarketingFeed;
+        PermissionsHelper.canSkipReviewMarketingFeed ||
+        (_salesPath && _showAudience && _audience.publishesDirect);
     return FeedModeratorFormScaffold(
       title: widget.post == null ? 'Poll Baru' : 'Edit Poll',
       primaryLabel: !canPublishDirect
@@ -281,9 +326,28 @@ class _FeedPollFormPageState extends State<FeedPollFormPage> {
         const SizedBox(height: 8),
         FeedTownshipField(
           townshipId: _townshipId,
-          onChanged: (id) => setState(() => _townshipId = id),
+          onChanged: (id) => setState(() {
+            _townshipId = id;
+            // Ganti township: pilihan subtree direset. Tipe lama (tim/user) kembali ke Semua.
+            _audience = FeedAudienceSelection(
+              type: _audience.type.isLegacy ? FeedAudienceType.all : _audience.type,
+            );
+          }),
           townships: feedModeratorTownshipOptions,
         ),
+        const SizedBox(height: 12),
+        if (_salesPath && _showAudience) ...[
+          const SizedBox(height: 12),
+          const FeedFormLabel('Audience'),
+          const SizedBox(height: 8),
+          FeedAudiencePicker(
+            value: _audience,
+            townshipId: _townshipId,
+            onChanged: (a) => setState(() => _audience = a),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

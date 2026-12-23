@@ -107,8 +107,8 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
     if (a.type == FeedAudienceType.team && a.salesTeamId == null) {
       return 'Pilih tim dulu.';
     }
-    if (a.type == FeedAudienceType.subtree && a.salesPersonId == null) {
-      return 'Pilih subtree dulu.';
+    if (a.type == FeedAudienceType.subtree && a.subtrees.isEmpty && a.salesPersonId == null) {
+      return 'Centang minimal satu root subtree.';
     }
     if (a.type == FeedAudienceType.user && a.users.isEmpty) {
       return 'Pilih minimal satu user.';
@@ -126,8 +126,10 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
       townshipId: _townshipId,
       onChanged: (id) => setState(() {
         _townshipId = id;
-        // Ganti township: pilihan tim, subtree, dan user direset (sesuai aturan backend).
-        _audience = FeedAudienceSelection(type: _audience.type);
+        // Ganti township: pilihan subtree direset. Tipe lama (tim/user) tidak bisa dipilih lagi, jadi kembali ke Semua.
+        _audience = FeedAudienceSelection(
+          type: _audience.type.isLegacy ? FeedAudienceType.all : _audience.type,
+        );
       }),
       townships: [for (final t in list) (id: t.id, name: t.name)],
     );
@@ -255,11 +257,13 @@ class _FeedPostFormPageState extends State<FeedPostFormPage> {
     final canSetSchedule =
         !isNew || PermissionsHelper.canSetScheduleMarketingFeed;
 
-    // Bisa langsung tayang = ApproveReject atau SkipReview. Selain itu submit masuk antrean review.
+    // Bisa langsung tayang = ApproveReject, SkipReview, atau sales memilih audience selain Semua.
+    // Selain itu submit masuk antrean review.
     final canPublishDirect =
         widget.fromCalendar ||
         PermissionsHelper.canApproveMarketingFeed ||
-        PermissionsHelper.canSkipReviewMarketingFeed;
+        PermissionsHelper.canSkipReviewMarketingFeed ||
+        (_salesPath && _showAudience && _audience.publishesDirect);
     final primaryLabel = !canPublishDirect
         ? 'Kirim ke Review'
         : _scheduledAt != null

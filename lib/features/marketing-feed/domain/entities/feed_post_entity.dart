@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'home_ref_entity.dart';
 import 'feed_list_entity.dart';
 import 'feed_report_entity.dart';
@@ -199,6 +200,9 @@ class FeedPostEntity extends Equatable {
 
   /// Caption khusus saat dibagikan (`caption_share`). Null/kosong = pakai [text].
   final String? captionShare;
+
+  /// Audience kiriman (`audience.type`). Selain `all` = kiriman tidak untuk semua orang.
+  final FeedAudienceType audienceType;
   final String? label;
   final String? project;
   final List<FeedMediaEntity> media;
@@ -242,6 +246,7 @@ class FeedPostEntity extends Equatable {
     this.township,
     this.text = '',
     this.captionShare,
+    this.audienceType = FeedAudienceType.all,
     this.label,
     this.project,
     this.media = const [],
@@ -301,6 +306,7 @@ class FeedPostEntity extends Equatable {
       township: township,
       text: text,
       captionShare: captionShare,
+      audienceType: audienceType,
       label: label,
       project: project,
       media: media,

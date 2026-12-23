@@ -194,8 +194,8 @@ class _FameFormPageState extends State<FameFormPage> {
     if (a.type == FeedAudienceType.team && a.salesTeamId == null) {
       return 'Pilih tim dulu.';
     }
-    if (a.type == FeedAudienceType.subtree && a.salesPersonId == null) {
-      return 'Pilih subtree dulu.';
+    if (a.type == FeedAudienceType.subtree && a.subtrees.isEmpty && a.salesPersonId == null) {
+      return 'Centang minimal satu root subtree.';
     }
     if (a.type == FeedAudienceType.user && a.users.isEmpty) {
       return 'Pilih minimal satu user untuk audience ini.';

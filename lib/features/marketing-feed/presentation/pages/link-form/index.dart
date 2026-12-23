@@ -66,12 +66,14 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
   late final TextEditingController _channelController;
   late final TextEditingController _titleController;
   late final TextEditingController _descController;
+  late final TextEditingController _captionShareController;
   late String _platform;
   FeedMediaEntity? _thumbnail;
 
   // Posting atas nama hanya untuk jalur sales (kiriman baru). Izin dari server: post_as_other.
   FeedAbilities? _abilities;
   FeedAudienceOption? _postedAs;
+  FeedAudienceSelection _audience = const FeedAudienceSelection();
   bool get _salesPath => widget.post == null && !widget.fromCalendar;
   late FeedInteractionSettings _settings;
   int? _townshipId;
@@ -89,6 +91,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     _channelController = TextEditingController(text: link?.channel ?? '');
     _titleController = TextEditingController(text: link?.title ?? '');
     _descController = TextEditingController(text: link?.description ?? '');
+    _captionShareController = TextEditingController(text: post?.captionShare ?? '');
     if (_salesPath) _loadAbilities();
     // Hanya thumbnail hasil upload (punya id). Thumbnail YouTube otomatis dari backend (id null) diabaikan.
     final uploaded = post?.media.where((m) => m.id != null);
@@ -116,6 +119,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     _channelController.dispose();
     _titleController.dispose();
     _descController.dispose();
+    _captionShareController.dispose();
     super.dispose();
   }
 
@@ -140,11 +144,17 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
         uri.host.isNotEmpty;
   }
 
-  void _save(bool asDraft) {
-    // Backend belum menerima posting atas nama untuk link; jangan diam-diam tayang sebagai diri sendiri.
-    if (_salesPath && _postedAs != null) {
-      return _showMessage('Posting atas nama untuk link belum didukung.');
+  bool get _showAudience => _abilities?.setAudience == true;
+
+  /// Audience yang dipilih harus lengkap sebelum dikirim (sama dengan aturan server).
+  String? _audienceError(FeedAudienceSelection a) {
+    if (a.type == FeedAudienceType.subtree && a.subtrees.isEmpty && a.salesPersonId == null) {
+      return 'Centang minimal satu root subtree.';
     }
+    return null;
+  }
+
+  void _save(bool asDraft) {
     final url = _urlController.text.trim();
     final title = _titleController.text.trim();
     // Draft boleh belum lengkap; yang tayang/terjadwal wajib URL valid + judul (dicek ulang di backend).
@@ -171,6 +181,40 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
     AnalyticsService.logEvent(
       asDraft ? 'marketing_feed_link_draft' : 'marketing_feed_link_submit',
     );
+    // Kiriman baru (jalur sales): audience dan posting atas nama lewat /submit, sama seperti post.
+    if (_salesPath) {
+      if (_abilities == null) {
+        return _showMessage('Izin audience sedang dimuat, coba lagi sebentar.');
+      }
+      final audience = _showAudience ? _audience : null;
+      if (audience != null) {
+        final audienceError = _audienceError(audience);
+        if (audienceError != null) return _showMessage(audienceError);
+      }
+      context.read<FeedComposeCubit>().shareMoment(
+        ShareFeedMomentParams(
+          type: FeedPostType.link,
+          text: '',
+          media: media,
+          linkUrl: url,
+          linkChannel: _channelController.text.trim(),
+          linkTitle: title,
+          linkDescription: _descController.text.trim(),
+          captionShare: _captionShareController.text.trim(),
+          townshipId: PermissionsHelper.canSetTownshipMarketingFeed
+              ? _townshipId
+              : null,
+          settings: _settings,
+          audience: audience,
+          postedAsUserId: _abilities?.postAsOther == true ? _postedAs?.id : null,
+          scheduledAt: !asDraft && PermissionsHelper.canSetScheduleMarketingFeed
+              ? scheduledAt
+              : null,
+          asDraft: asDraft,
+        ),
+      );
+      return;
+    }
     context.read<FeedComposeCubit>().savePost(
       SaveFeedPostParams(
         postId: widget.post?.id,
@@ -181,6 +225,7 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
         linkChannel: _channelController.text.trim(),
         linkTitle: title,
         linkDescription: _descController.text.trim(),
+        captionShare: _captionShareController.text.trim(),
         townshipId: _townshipId,
         settings: _settings,
         scheduledAt: scheduledAt,
@@ -265,11 +310,13 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
   @override
   Widget build(BuildContext context) {
     final youtube = _platform == 'youtube';
-    // Bisa langsung tayang = ApproveReject atau SkipReview. Selain itu submit masuk antrean review.
+    // Bisa langsung tayang = ApproveReject, SkipReview, atau sales memilih audience selain Semua.
+    // Selain itu submit masuk antrean review.
     final canPublishDirect =
         widget.fromCalendar ||
         PermissionsHelper.canApproveMarketingFeed ||
-        PermissionsHelper.canSkipReviewMarketingFeed;
+        PermissionsHelper.canSkipReviewMarketingFeed ||
+        (_salesPath && _showAudience && _audience.publishesDirect);
     return FeedModeratorFormScaffold(
       title: widget.post == null ? 'Link Baru' : 'Edit Link',
       primaryLabel: !canPublishDirect
@@ -349,9 +396,28 @@ class _FeedLinkFormPageState extends State<FeedLinkFormPage> {
         const SizedBox(height: 8),
         FeedTownshipField(
           townshipId: _townshipId,
-          onChanged: (id) => setState(() => _townshipId = id),
+          onChanged: (id) => setState(() {
+            _townshipId = id;
+            // Ganti township: pilihan subtree direset. Tipe lama (tim/user) kembali ke Semua.
+            _audience = FeedAudienceSelection(
+              type: _audience.type.isLegacy ? FeedAudienceType.all : _audience.type,
+            );
+          }),
           townships: feedModeratorTownshipOptions,
         ),
+        const SizedBox(height: 12),
+        if (_salesPath && _showAudience) ...[
+          const SizedBox(height: 12),
+          const FeedFormLabel('Audience'),
+          const SizedBox(height: 8),
+          FeedAudiencePicker(
+            value: _audience,
+            townshipId: _townshipId,
+            onChanged: (a) => setState(() => _audience = a),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FeedCaptionShareField(controller: _captionShareController),
         const SizedBox(height: 12),
         const FeedFormLabel('Pengaturan Interaksi'),
         const SizedBox(height: 8),

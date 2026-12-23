@@ -1,6 +1,7 @@
 import 'package:progress_group/core/utils/helpers/app_time.dart';
 import 'package:progress_group/core/utils/helpers/date_helper.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_author_model.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_comment_model.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_list_model.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
@@ -201,6 +202,7 @@ class FeedPostModel extends FeedPostEntity {
     super.township,
     super.text,
     super.captionShare,
+    super.audienceType,
     super.label,
     super.project,
     super.media,
@@ -296,6 +298,9 @@ class FeedPostModel extends FeedPostEntity {
       township: township != null ? FeedTownshipModel.fromJson(township) : null,
       text: json['text'] as String? ?? '',
       captionShare: json['caption_share'] as String?,
+      audienceType: FeedAudienceType.fromWire(
+        (json['audience'] as Map?)?['type'] as String?,
+      ),
       label: json['label'] as String?,
       project: json['project'] as String?,
       media: (json['media'] as List<dynamic>? ?? const [])

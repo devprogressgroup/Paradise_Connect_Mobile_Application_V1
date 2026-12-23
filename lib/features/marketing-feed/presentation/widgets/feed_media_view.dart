@@ -49,11 +49,15 @@ class FeedMediaView extends StatelessWidget {
     }
 
     if (!media.isVideo && url != null && url.isNotEmpty) {
+      // Tampilan kecil (compact) memakai thumbnail dari backend kalau ada. Layar penuh tetap URL asli.
+      final thumb = media.thumbUrl ?? '';
+      final src = compact && thumb.isNotEmpty ? thumb : url;
       // Decode sebatas lebar layar (fisik). Tanpa ini foto 8000 px di-decode penuh (~144 MB per gambar).
+      // Compact cukup kecil, jadi decode dibatasi 200 px.
       final screenPx = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
       return FeedCachedImage(
-        url: url,
-        decodeWidth: screenPx,
+        url: src,
+        decodeWidth: compact ? 200 : screenPx,
         width: double.infinity,
         height: double.infinity,
         placeholder: FeedMediaSkeleton(isVideo: media.isVideo),
