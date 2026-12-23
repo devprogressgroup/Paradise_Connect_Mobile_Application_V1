@@ -29,7 +29,7 @@ class MyProfileState {
   final ProfileTab tab;
 
   /// Kartu dari semua halaman yang sudah dimuat untuk [tab] ini.
-  final List<FeedPostEntity> items;
+  final List<FeedListItem> items;
 
   /// Pencapaian dari semua halaman yang sudah dimuat (hanya untuk tab achievements).
   final List<FameListCardEntity> achievements;
@@ -121,16 +121,18 @@ class MyProfileCubit extends Cubit<MyProfileState> {
   }
 
   FeedPostEntity? _findItem(int postId) {
-    for (final p in state.items) {
-      if (p.id == postId) return p;
+    for (final item in state.items) {
+      if (item.post?.id == postId) return item.post;
     }
     return null;
   }
 
   void _replaceItem(FeedPostEntity post) {
-    final index = state.items.indexWhere((p) => p.id == post.id);
+    final index = state.items.indexWhere((item) => item.post?.id == post.id);
     if (index < 0) return;
-    final items = [...state.items]..[index] = post;
+    final old = state.items[index];
+    final items = [...state.items]
+      ..[index] = FeedListItem.post(post, badge: old.badge, reportActions: old.reportActions);
     emit(_copy(items: items));
   }
 
@@ -213,7 +215,7 @@ class MyProfileCubit extends Cubit<MyProfileState> {
     MyProfileStatus? status,
     MyProfileEntity? profile,
     ProfileTab? tab,
-    List<FeedPostEntity>? items,
+    List<FeedListItem>? items,
     List<FameListCardEntity>? achievements,
     int? page,
     bool? hasMore,

@@ -1,8 +1,6 @@
 import 'package:progress_group/features/marketing-feed/data/models/feed_author_model.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_list_model.dart';
-import 'package:progress_group/features/marketing-feed/data/models/feed_post_model.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
-import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/my_profile_entity.dart';
 
 /// Parser respons GET /api/marketing-feed/me/profile dan users/{id}/profile (field data).
@@ -18,7 +16,7 @@ class MyProfileModel {
     );
 
     final isAchievements = tab == 'achievements';
-    final List<FeedPostEntity> items;
+    final List<FeedListItem> items;
     final List<FameListCardEntity> achievements;
     final int currentPage;
     final int total;
@@ -35,11 +33,12 @@ class MyProfileModel {
       total = (json['total'] as num?)?.toInt() ?? achievements.length;
       hasMore = json['has_more'] == true;
     } else {
-      final page = FeedPageModel.fromJson(json);
+      // Tab semua bisa campur kiriman dan kartu fame: parser daftar Feeds membedakan keduanya lewat `kind`.
+      final page = parseFeedListPage(json);
       items = page.items;
       achievements = const [];
       currentPage = page.currentPage;
-      total = page.total;
+      total = (json['total'] as num?)?.toInt() ?? items.length;
       hasMore = page.hasMore;
     }
 

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/utils/widget/shimmer_loading.dart';
 import 'package:progress_group/core/utils/widget/custom_header.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/presentation/state/my_profile/my_profile_cubit.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
 
@@ -52,7 +53,8 @@ class _ProfileReelListPageState extends State<ProfileReelListPage> {
             Expanded(
               child: BlocBuilder<MyProfileCubit, MyProfileState>(
                 builder: (context, state) {
-                  final items = state.items;
+                  // Daftar reel hanya kiriman; kartu Wall of Fame di tab Semua tidak ikut.
+                  final items = state.items.map((e) => e.post).whereType<FeedPostEntity>().toList();
                   final start = widget.startIndex
                       .clamp(0, items.length)
                       .toInt();

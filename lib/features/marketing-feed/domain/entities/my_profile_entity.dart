@@ -1,6 +1,5 @@
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_author_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
-import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 
 /// Profil sales di Marketing Feed: identitas, hitungan kiriman tayang, suka, komentar,
 /// dan satu halaman kiriman untuk tab yang dipilih ([tab]).
@@ -23,8 +22,8 @@ class MyProfileEntity {
   /// Jumlah kiriman per tab, mis. {semua: 16, reels: 2, tautan: 1}.
   final Map<String, int> counts;
 
-  /// Kartu untuk halaman [currentPage] pada tab [tab] (format sama dengan feed Home).
-  final List<FeedPostEntity> items;
+  /// Item untuk halaman [currentPage] pada tab [tab]. Tab semua bisa berisi kiriman (post) dan kartu Wall of Fame (fame).
+  final List<FeedListItem> items;
 
   /// Pencapaian (tab achievements): kartu fame dengan bentuk sama seperti daftar Feeds. Kosong untuk tab lain.
   final List<FameListCardEntity> achievements;

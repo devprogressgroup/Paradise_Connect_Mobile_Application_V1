@@ -215,7 +215,10 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
               childAspectRatio: 4 / 5,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, i) => _reelTile(context, state.items[i], i),
+              (context, i) {
+                final post = state.items[i].post;
+                return post == null ? const SizedBox.shrink() : _reelTile(context, post, i);
+              },
               childCount: state.items.length,
             ),
           ),
@@ -226,7 +229,25 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
     return [
       SliverList(
         delegate: SliverChildBuilderDelegate(
-          (context, i) => _listCard(context, state.items[i]),
+          (context, i) {
+            final item = state.items[i];
+            final post = item.post;
+            if (post != null) return _listCard(context, post);
+            // Kartu Wall of Fame (juara atau dibuat user): bentuk sama dengan tab Achievement.
+            final card = item.fame!;
+            // Sama dengan tab Achievement: jarak kiri-kanan 16, jarak atas 12 (jarak antar kartu fame jadi 12).
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: GestureDetector(
+                onTap: () => context.pushNamed('marketingFeedDetail', extra: card),
+                child: FameEntryTile(
+                  key: ValueKey('semua-fame-${card.id}'),
+                  entry: fameEntryFromCard(card),
+                  canReport: false,
+                ),
+              ),
+            );
+          },
           childCount: state.items.length,
         ),
       ),
