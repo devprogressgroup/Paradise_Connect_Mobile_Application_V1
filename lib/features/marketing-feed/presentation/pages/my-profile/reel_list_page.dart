@@ -48,7 +48,7 @@ class _ProfileReelListPageState extends State<ProfileReelListPage> {
       body: SafeArea(
         child: Column(
           children: [
-            customHeader(context, 'Foto & Video', isBack: true),
+            customHeader(context, 'Media', isBack: true),
             Expanded(
               child: BlocBuilder<MyProfileCubit, MyProfileState>(
                 builder: (context, state) {

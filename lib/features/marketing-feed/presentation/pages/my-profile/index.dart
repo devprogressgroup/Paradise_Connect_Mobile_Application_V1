@@ -16,6 +16,9 @@ import 'package:progress_group/features/marketing-feed/presentation/widgets/feed
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_winner_sheet.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/detail/index.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/fame_programs_section.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_grid_tile.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_skeleton.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_media_view.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_post_card.dart';
 import 'package:progress_group/features/marketing-feed/presentation/pages/my-profile/reel_list_page.dart';
@@ -344,13 +347,26 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
     final placeholder = ColoredBox(color: Color(grey10Color));
     if (media == null) return placeholder;
     if (media.isVideo) {
-      final url = media.url;
-      if (url == null || url.isEmpty) return placeholder;
-      return FeedVideoPlayer(
-        url: url,
-        hideControls: true,
-        placeholder: placeholder,
-        fallback: placeholder,
+      // Pakai thumbnail dari backend kalau ada (ringan). Kalau belum ada, frame pertama dimuat hanya saat tile terlihat.
+      final thumb = media.thumbUrl ?? '';
+      if (thumb.isNotEmpty) {
+        return FeedCachedImage(
+          url: thumb,
+          decodeWidth: 300,
+          placeholder: const FeedMediaSkeleton(isVideo: true),
+          revisitPlaceholder: const FeedMediaStillPlaceholder(),
+          errorWidget: placeholder,
+        );
+      }
+      final url = media.url ?? '';
+      if (url.isEmpty) return placeholder;
+      return OnScreenBuilder(
+        builder: (context, visible) => FeedVideoFrameThumb(
+          url: url,
+          visible: visible,
+          placeholder: const FeedMediaSkeleton(isVideo: true),
+          fallback: placeholder,
+        ),
       );
     }
     return FeedMediaView(media: media, compact: true);
@@ -462,10 +478,18 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: Color(grey10Color))),
       ),
-      child: Row(
-        children: [
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Tab mengisi lebar layar kalau muat. Kalau tidak, tab bisa digeser ke samping.
+          var tabWidth = constraints.maxWidth / ProfileTab.values.length;
+          if (tabWidth < 110) tabWidth = 110;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
           for (final tab in ProfileTab.values)
-            Expanded(
+            SizedBox(
+              width: tabWidth,
               child: InkWell(
                 onTap: () => context.read<MyProfileCubit>().setTab(tab),
                 child: Container(
@@ -496,7 +520,10 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
                 ),
               ),
             ),
-        ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }

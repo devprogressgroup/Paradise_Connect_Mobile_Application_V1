@@ -13,8 +13,8 @@ enum MyProfileStatus { initial, loading, loaded, error }
 enum ProfileTab {
   semua('Semua', 'semua'),
   tautan('Tautan', 'tautan'),
-  reels('Foto & Video', 'reels'),
-  achievements('Prestasi', 'achievements');
+  reels('Media', 'reels'),
+  achievements('Achievement', 'achievements');
 
   final String label;
   final String api;
