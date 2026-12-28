@@ -34,7 +34,16 @@ import '../top-up/index.dart';
 class ReserveOrderDetailPage extends StatefulWidget {
   final int reserveOrderId;
 
-  const ReserveOrderDetailPage({super.key, required this.reserveOrderId});
+  /// Tab yang langsung terbuka (mis. [messagesTabIndex] dari push notification pesan baru).
+  final int initialTab;
+
+  static const messagesTabIndex = 3;
+
+  const ReserveOrderDetailPage({
+    super.key,
+    required this.reserveOrderId,
+    this.initialTab = 0,
+  });
 
   /// reserve_order_id halaman Detail yang sedang terbuka, urut stack (terakhir = paling atas).
   static final List<int> _openIds = [];
@@ -64,7 +73,7 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
   ({String docName, ReserveOrderAttachmentEntity file})? _messageRefAttachment;
   final _messageFocusNode = FocusNode();
 
-  static const _messagesTabIndex = 3;
+  static const _messagesTabIndex = ReserveOrderDetailPage.messagesTabIndex;
 
   /// Jumlah pesan yang sudah pernah dilihat user di tab Messages order ini (disimpan per
   /// reserve order di SharedPreferences) — pesan orang lain di atas jumlah ini = belum dibaca,
@@ -78,8 +87,11 @@ class _ReserveOrderDetailPageState extends State<ReserveOrderDetailPage>
   void initState() {
     super.initState();
     ReserveOrderDetailPage._openIds.add(widget.reserveOrderId);
-    _tabController = TabController(length: 4, vsync: this)
-      ..addListener(_onTabChanged);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialTab,
+    )..addListener(_onTabChanged);
     _loadSeenMessageCount();
     _refresh();
     context.read<CustomerOptionsBloc>().add(const FetchCustomerOptionsEvent());

@@ -26,6 +26,7 @@ Future<void> showUnitDetailSheet(
   required int productId,
   required int propertyId,
   int? townshipId,
+  Map? params,
 }) {
   return showModalBottomSheet(
     context: context,
@@ -43,6 +44,7 @@ Future<void> showUnitDetailSheet(
         propertyId: propertyId,
         townshipId: townshipId,
         scrollController: scrollController,
+        params: params,
       ),
     ),
   );
@@ -59,6 +61,8 @@ class UnitDetailPage extends StatefulWidget {
   final int? townshipId;
   final ScrollController? scrollController;
 
+  final Map? params; // untuk debug, menampilkan payload dari siteplan bridge
+
   const UnitDetailPage({
     super.key,
     this.siteplanId = 0,
@@ -67,6 +71,7 @@ class UnitDetailPage extends StatefulWidget {
     this.propertyId = 0,
     this.townshipId,
     this.scrollController,
+    this.params,
   });
 
   @override

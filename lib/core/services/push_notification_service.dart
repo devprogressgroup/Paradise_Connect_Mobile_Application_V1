@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:progress_group/core/services/play_update_service.dart';
+import 'package:progress_group/features/marketing-feed/presentation/state/feed_live/fame_focus.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
 import 'package:progress_group/core/services/version_check_service.dart';
 import 'package:progress_group/core/utils/helpers/app_time.dart';
@@ -270,6 +271,10 @@ class PushNotificationService {
   /// navigasi ke halaman terkait dan return true. Kalau bukan (link eksternal
   /// biasa/null/key tak dikenal), return false — caller yang buka via
   /// url_launcher seperti biasa.
+  /// Notifikasi Marketing Feed (post tayang / hasil review) tidak memakai dialog atau banner.
+  static bool isMarketingFeedLink(String? linkUrl) =>
+      linkUrl != null && linkUrl.startsWith('app://marketing_feed');
+
   static bool tryNavigateInternalLink(String? linkUrl) {
     if (linkUrl == null || !linkUrl.startsWith('app://')) return false;
     final uri = Uri.tryParse(linkUrl);
@@ -300,6 +305,35 @@ class PushNotificationService {
           initialTab: tab,
         ),
       );
+      return true;
+    }
+
+    // Konten Marketing Feed baru tayang / hasil review kiriman "Bagikan Momen" — buka detail
+    // post-nya (post milik sendiri ikut menampilkan status & alasan ditolak).
+    if (key == 'marketing_feed') {
+      // Pemenang Wall of Fame: tetap di Home, lalu kartunya di-scroll dan disorot.
+      final fameId = int.tryParse(uri.queryParameters['fame_id'] ?? '');
+      if (fameId != null) {
+        FameFocus.cardId.value = fameId;
+        AppRouter.router.go('/');
+        return true;
+      }
+      // Laporan kiriman untuk approver: buka daftar laporan.
+      if (uri.queryParameters['tab'] == 'reports') {
+        AppRouter.router.go('/marketing-feed/my-submissions?tab=reports');
+        return true;
+      }
+      // Kiriman sales yang menunggu persetujuan: buka tab Persetujuan di Feeds.
+      if (uri.queryParameters['tab'] == 'approval') {
+        AppRouter.router.go('/marketing-feed/my-submissions?tab=approval');
+        return true;
+      }
+      final postId = int.tryParse(uri.queryParameters['feed_post_id'] ?? '');
+      if (postId == null) {
+        AppRouter.router.go('/');
+        return true;
+      }
+      AppRouter.router.go('/marketing-feed/detail?feed_post_id=$postId');
       return true;
     }
 
@@ -540,6 +574,32 @@ class PushNotificationService {
     );
   }
 
+  /// Banner lokal untuk notifikasi interaksi kiriman saat app sedang dibuka. Tap membuka kirimannya.
+  static void _showFeedInteractionBanner(
+    RemoteMessage message,
+    Map<String, dynamic> data,
+  ) {
+    final title = message.notification?.title ?? data['title'] as String?;
+    final body = message.notification?.body ?? data['description'] as String?;
+    flutterLocalNotificationsPlugin.show(
+      DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          _channelName,
+          channelDescription: 'Notifikasi untuk upcoming task hari ini',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(),
+      ),
+      payload: jsonEncode(data),
+    );
+  }
+
   static void _handleForegroundMessage(RemoteMessage message) {
     final data = _safeData(message);
 
@@ -558,6 +618,13 @@ class PushNotificationService {
     }
 
     if (data['type'] == 'global_notification') {
+      // Like, komentar, balasan, dan kiriman sales yang menunggu persetujuan: banner saat app sedang dibuka.
+      if (data['feed_interaction'] == '1' || data['feed_review'] == '1') {
+        _showFeedInteractionBanner(message, data);
+        return;
+      }
+      // Marketing Feed lainnya: tanpa banner/dialog. Notifikasinya tetap ada di riwayat notifikasi.
+      if (isMarketingFeedLink(data['link_url'] as String?)) return;
       _showDialogAfterFrame(() => _showGlobalNotificationDialogFromData(data));
       return;
     }
@@ -671,19 +738,14 @@ class PushNotificationService {
       return;
     }
 
-    if (type == 'attendance_feedback') {
-      _showDialogAfterFrame(() => _showAttendanceFeedbackDialog(data));
-      return;
-    }
-
-    if (type == 'global_notification') {
-      _showDialogAfterFrame(() => _showGlobalNotificationDialogFromData(data));
-      return;
-    }
-
-    // Push Reserve Order (owner contact) → Detail RO-nya. Detail yang sama sedang terbuka → refresh.
-    if (_reserveOrderPushTypes.contains(type) &&
-        PermissionsHelper.canAccessReserveOrder) {
+    // Dikirim ReserveOrderNotificationService (backend) ke owner kontak: Kasir approve
+    // reserve order / approve top up / status diubah Sales Admin / pesan baru di tab Messages / RO
+    // jadi antrean #1 kavling yg baru dilepas. Buka list Reserve Order dulu lalu detail-nya di
+    // atasnya (sama seperti tap kartu di list, Back balik ke list) — pesan baru langsung ke tab Messages.
+    // Dicek per PREFIX `reserve_order_` (bukan daftar type satu-satu) supaya type baru dari backend
+    // langsung ikut membuka detail tanpa harus menunggu update app. Detail RO yang sama sedang
+    // terbuka → cukup di-refresh (bukan buka halaman baru).
+    if (_isReserveOrderPush(type) && PermissionsHelper.canAccessReserveOrder) {
       final reserveOrderId = _reserveOrderIdOf(data);
       if (reserveOrderId == null) {
         AppRouter.router.goNamed('reserve_order');
@@ -692,15 +754,34 @@ class PushNotificationService {
       } else {
         // List di bawahnya supaya Back dari Detail tetap mendarat di Reserve Order.
         AppRouter.router.goNamed('reserve_order');
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showDialogAfterFrame(() {
           AppRouter.rootNavigatorKey.currentState?.push(
             MaterialPageRoute<void>(
-              builder: (_) =>
-                  ReserveOrderDetailPage(reserveOrderId: reserveOrderId),
+              builder: (_) => ReserveOrderDetailPage(
+                reserveOrderId: reserveOrderId,
+                initialTab: type == 'reserve_order_message'
+                    ? ReserveOrderDetailPage.messagesTabIndex
+                    : 0,
+              ),
             ),
           );
         });
       }
+      return;
+    }
+
+    if (type == 'attendance_feedback') {
+      _showDialogAfterFrame(() => _showAttendanceFeedbackDialog(data));
+      return;
+    }
+
+    if (type == 'global_notification') {
+      // Marketing Feed: langsung buka post-nya, tanpa dialog.
+      if (isMarketingFeedLink(data['link_url'] as String?)) {
+        tryNavigateInternalLink(data['link_url'] as String?);
+        return;
+      }
+      _showDialogAfterFrame(() => _showGlobalNotificationDialogFromData(data));
       return;
     }
 
@@ -758,20 +839,17 @@ class PushNotificationService {
     AppRouter.router.go('/task-home');
   }
 
-  /// Type push Reserve Order ke owner contact (semua bawa `reserve_order_id` & `contact_id`).
-  static const _reserveOrderPushTypes = {
-    'reserve_order_approved',
-    'reserve_order_topup_approved',
-    'reserve_order_status_changed',
-    'reserve_order_message',
-    'reserve_order_queue',
-    'reserve_order_rejected', // + rejected_by: kasir / sales_admin
-    'reserve_order_sa_approved',
-    'reserve_order_topup_rejected', // + reserve_order_tts_id
-  };
+  /// Push Reserve Order ke owner contact (semua bawa `reserve_order_id` & `contact_id`). Type yang
+  /// dikirim backend saat ini: `reserve_order_approved`, `reserve_order_topup_approved`,
+  /// `reserve_order_status_changed`, `reserve_order_message`, `reserve_order_queue`,
+  /// `reserve_order_rejected` (+ rejected_by: kasir / sales_admin), `reserve_order_sa_approved`,
+  /// `reserve_order_topup_rejected` (+ reserve_order_tts_id). Dicek per prefix supaya type baru
+  /// dari backend langsung ikut tertangani tanpa update app.
+  static bool _isReserveOrderPush(Object? type) =>
+      type is String && type.startsWith('reserve_order_');
 
   static int? _reserveOrderIdOf(Map<String, dynamic> data) {
-    if (!_reserveOrderPushTypes.contains(data['type'])) return null;
+    if (!_isReserveOrderPush(data['type'])) return null;
     return int.tryParse(data['reserve_order_id']?.toString() ?? '');
   }
 

@@ -50,6 +50,8 @@ class SitePlanRepositoryImpl implements SitePlanRepository {
           final tokenParam = (token != null && token.isNotEmpty) ? '&token=$token' : '';
           final url = '$backendBase/property/siteplan-proxy?company_id=$companyId&siteplan_id=$siteplanId$tokenParam';
 
+          print ('[SitePlan][repo] getAvailableSites: township=${township['township_name']}, cluster=${cluster['siteplan_name']}, url=$url');
+
           sites.add(
             ProjectSite(
               groupName:

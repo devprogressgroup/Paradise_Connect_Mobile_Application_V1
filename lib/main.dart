@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'core/utils/web_splash.dart' as web_splash;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -206,6 +207,46 @@ import 'features/landing-page/data/datasources/landing_page_remote_datasource.da
 import 'features/landing-page/data/repositories/landing_page_repository_impl.dart';
 import 'features/landing-page/domain/usecases/get_landing_page_url_usecase.dart';
 import 'features/landing-page/presentation/state/landing_page_cubit.dart';
+import 'features/marketing-feed/data/datasources/marketing_feed_remote_datasource.dart';
+import 'features/marketing-feed/presentation/state/feed_audience/feed_audience_lookup.dart';
+import 'features/marketing-feed/presentation/state/feed_live/feed_live_stats.dart';
+import 'features/marketing-feed/presentation/state/feed_list/feed_list_cubit.dart';
+import 'features/marketing-feed/domain/repositories/marketing_feed_repository_impl.dart';
+import 'features/app-menu/data/datasources/app_menu_remote_datasource.dart';
+import 'features/app-menu/domain/repositories/app_menu_repository.dart';
+import 'features/app-menu/domain/usecases/get_app_menu_usecase.dart';
+import 'features/app-menu/presentation/state/app_menu/app_menu_cubit.dart';
+import 'features/marketing-feed/domain/usecases/add_feed_comment_usecase.dart';
+import 'features/marketing-feed/domain/usecases/delete_feed_post_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_feed_comments_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_feed_calendar_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_feed_drafts_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_my_profile_usecase.dart';
+import 'features/marketing-feed/presentation/state/my_profile/my_profile_cubit.dart';
+import 'features/marketing-feed/domain/usecases/search_feed_people_usecase.dart';
+import 'features/marketing-feed/domain/usecases/search_feed_posts_usecase.dart';
+import 'features/marketing-feed/presentation/state/feed_report/feed_report_cubit.dart';
+import 'features/marketing-feed/presentation/state/feed_search/feed_search_cubit.dart';
+import 'features/marketing-feed/domain/usecases/get_feed_post_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_feed_posts_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_my_submissions_usecase.dart';
+import 'features/marketing-feed/domain/usecases/set_profile_pin_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_fame_programs_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_personal_funnel_usecase.dart';
+import 'features/marketing-feed/domain/usecases/get_wall_of_fame_usecase.dart';
+import 'features/marketing-feed/domain/usecases/publish_feed_post_now_usecase.dart';
+import 'features/marketing-feed/domain/usecases/react_feed_post_usecase.dart';
+import 'features/marketing-feed/domain/usecases/save_feed_post_usecase.dart';
+import 'features/marketing-feed/domain/usecases/share_feed_moment_usecase.dart';
+import 'features/marketing-feed/domain/usecases/toggle_feed_comment_like_usecase.dart';
+import 'features/marketing-feed/domain/usecases/vote_feed_poll_usecase.dart';
+import 'features/marketing-feed/presentation/state/feed_comments/feed_comments_cubit.dart';
+import 'features/marketing-feed/presentation/state/feed_compose/feed_compose_cubit.dart';
+import 'features/marketing-feed/presentation/state/feed_calendar/feed_calendar_cubit.dart';
+import 'features/marketing-feed/presentation/state/fame_manage/fame_manage_cubit.dart';
+import 'features/marketing-feed/presentation/state/fame_form/fame_form_cubit.dart';
+import 'features/marketing-feed/presentation/state/feed_drafts/feed_drafts_cubit.dart';
+import 'features/marketing-feed/presentation/state/marketing_feed/marketing_feed_cubit.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {}
@@ -225,8 +266,9 @@ void main() async {
     // and don't get re-fetched from Google Drive every time they scroll back into view.
     // Left untouched on web/PWA — iOS Safari has previously killed this app's tab under
     // memory pressure on the attendance page (see project_attendance_crash memory note).
-    PaintingBinding.instance.imageCache.maximumSize = 2000;
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20;
+    // Diturunkan dari 2000 / 200MB: uji force close di perangkat Android 3.7GB (tekanan memori sistem).
+    PaintingBinding.instance.imageCache.maximumSize = 500;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 80 << 20;
   }
 
   if (kIsWeb) {
@@ -262,9 +304,12 @@ void main() async {
   // cuma bump settingsVersion kalau isinya memang berubah.
   try {
     final dio = DioClient(AuthLocalDataSourceImpl(prefs)).dio;
-    SettingsRemoteDataSource(dio).getSettings().then((settings) {
-      if (settings.isNotEmpty) ApiConstants.applySettings(settings);
-    }).catchError((_) {});
+    SettingsRemoteDataSource(dio)
+        .getSettings()
+        .then((settings) {
+          if (settings.isNotEmpty) ApiConstants.applySettings(settings);
+        })
+        .catchError((_) {});
     AnalyticsService.refreshEnabledEvents(dio).catchError((_) {});
   } catch (_) {}
 
@@ -303,6 +348,12 @@ void main() async {
       statusBarBrightness: Brightness.light,
     ),
   );
+
+  if (kIsWeb) {
+    // Splash HTML (#splash di web/index.html) tidak pernah dihapus karena removeSplashFromWeb()
+    // tidak dipanggil dari mana pun. Hapus setelah frame pertama Flutter tampil.
+    WidgetsBinding.instance.addPostFrameCallback((_) => web_splash.removeWebSplash());
+  }
 
   runApp(MyApp(prefs: prefs));
 
@@ -382,6 +433,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ctx.read<ProfileBloc>().add(
         GetProfileEvent(forceRefresh: true, silent: true),
       );
+      ctx.read<AppMenuCubit>().load();
     } catch (_) {}
   }
 
@@ -439,15 +491,21 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final logoutUseCase = LogoutUseCase(repository);
     final getProfileUseCase = GetProfileUseCase(repository);
     final getPermissionsUseCase = GetPermissionsUseCase(repository);
-    final getImpersonatableUsersUseCase = GetImpersonatableUsersUseCase(repository);
+    final getImpersonatableUsersUseCase = GetImpersonatableUsersUseCase(
+      repository,
+    );
     final impersonateUseCase = ImpersonateUseCase(repository);
     final stopImpersonationUseCase = StopImpersonationUseCase(repository);
 
-    final inboxRemoteDataSource = InboxContactRemoteDataSourceImpl(dioClient.dio);
-  
+    final inboxRemoteDataSource = InboxContactRemoteDataSourceImpl(
+      dioClient.dio,
+    );
+
     final inboxRepository = InboxContactRepositoryImpl(inboxRemoteDataSource);
     final getInboxContactsUsecase = GetInboxContactsUsecase(inboxRepository);
-    final getWhatsappDevicesUsecase = GetWhatsappDevicesUsecase(inboxRepository,);
+    final getWhatsappDevicesUsecase = GetWhatsappDevicesUsecase(
+      inboxRepository,
+    );
     final getQrSessionUsecase = GetQrSessionUsecase(inboxRepository);
     final requestPairCodeUsecase = RequestPairCodeUsecase(inboxRepository);
     final messageRemoteDataSource = MessageRemoteDataSourceImpl(dioClient.dio);
@@ -457,102 +515,265 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final reportRemoteDataSource = ReportRemoteDataSourceImpl(dioClient.dio);
     final reportRepository = ReportRepositoryImpl(reportRemoteDataSource);
     final getVolumeReportUseCase = GetVolumeReportUseCase(reportRepository);
-    final getProspectStatusSummaryUseCase = GetProspectStatusSummaryUseCase(reportRepository,);
-    final getSalesChannelsSummaryUseCase = GetSalesChannelsSummaryUseCase(reportRepository,);
+    final getProspectStatusSummaryUseCase = GetProspectStatusSummaryUseCase(
+      reportRepository,
+    );
+    final getSalesChannelsSummaryUseCase = GetSalesChannelsSummaryUseCase(
+      reportRepository,
+    );
 
     final contactRemoteDataSource = ContactRemoteDataSourceImpl(dioClient.dio);
     final contactRepository = ContactRepositoryImpl(contactRemoteDataSource);
 
-    final pipelineRemoteDataSource = PipelineRemoteDataSourceImpl(dioClient.dio,);
-    final globalNotificationRemoteDataSource =GlobalNotificationRemoteDataSourceImpl(dioClient.dio);
+    final pipelineRemoteDataSource = PipelineRemoteDataSourceImpl(
+      dioClient.dio,
+    );
+    final globalNotificationRemoteDataSource =
+        GlobalNotificationRemoteDataSourceImpl(dioClient.dio);
     final getContactsUseCase = GetContactsUseCase(contactRepository);
     final getContactDetailUseCase = GetContactDetailUseCase(contactRepository);
-    final getAllContactsForDuplicateCheckUseCase =GetAllContactsForDuplicateCheckUseCase(contactRepository);
-    final checkDuplicateContactUseCase = CheckDuplicateContactUseCase(contactRepository,);
-    final getProspectStatusesUseCase = GetProspectStatusesUseCase(contactRepository,);
-    final getContactFormProspectStatusesUseCase =GetContactFormProspectStatusesUseCase(contactRepository);
+    final getAllContactsForDuplicateCheckUseCase =
+        GetAllContactsForDuplicateCheckUseCase(contactRepository);
+    final checkDuplicateContactUseCase = CheckDuplicateContactUseCase(
+      contactRepository,
+    );
+    final getProspectStatusesUseCase = GetProspectStatusesUseCase(
+      contactRepository,
+    );
+    final getContactFormProspectStatusesUseCase =
+        GetContactFormProspectStatusesUseCase(contactRepository);
     final getActivitiesUseCase = GetActivitiesUseCase(contactRepository);
     final createActivityUseCase = CreateActivityUseCase(contactRepository);
     final postStatusFollowUseCase = PostStatusFollowUseCase(contactRepository);
     final createContactUseCase = CreateContactUseCase(contactRepository);
     final updateContactUseCase = UpdateContactUseCase(contactRepository);
     final deleteContactUseCase = DeleteContactUseCase(contactRepository);
-    final getContactPropertiesUseCase = GetContactPropertiesUseCase(contactRepository,);
-    final getAttachmentTypesUseCase = GetAttachmentTypesUseCase(contactRepository,);
+    final getContactPropertiesUseCase = GetContactPropertiesUseCase(
+      contactRepository,
+    );
+    final getAttachmentTypesUseCase = GetAttachmentTypesUseCase(
+      contactRepository,
+    );
     final uploadAttachmentUseCase = UploadAttachmentUseCase(contactRepository);
     final getAttachmentsUseCase = GetAttachments(contactRepository);
     final deleteAttachmentUseCase = DeleteAttachmentUseCase(contactRepository);
     final updateAttachmentUseCase = UpdateAttachmentUseCase(contactRepository);
-    final createActivityVisitUseCase = CreateActivityVisitUseCase(contactRepository,);
-    final getActivityProspectStatusUseCase = GetActivityProspectStatusUseCase(contactRepository,);
-    final getWhatsappActivityUseCase = GetWhatsappUnreadSummaryUseCase(contactRepository,);
+    final createActivityVisitUseCase = CreateActivityVisitUseCase(
+      contactRepository,
+    );
+    final getActivityProspectStatusUseCase = GetActivityProspectStatusUseCase(
+      contactRepository,
+    );
+    final getWhatsappActivityUseCase = GetWhatsappUnreadSummaryUseCase(
+      contactRepository,
+    );
     final getInfoSourcesUseCase = GetInfoSourcesUseCase(contactRepository);
-    final getSalesChannelDetailsUseCase = GetSalesChannelDetailsUseCase(contactRepository,);
+    final getSalesChannelDetailsUseCase = GetSalesChannelDetailsUseCase(
+      contactRepository,
+    );
     final getSalesOwnersUseCase = GetSalesOwnersUseCase(contactRepository);
-    final getSalesExecutivesUseCase = GetSalesExecutivesUseCase(contactRepository,);
-    final getSalesSupervisorsUseCase = GetSalesSupervisorsUseCase(contactRepository,);
+    final getSalesExecutivesUseCase = GetSalesExecutivesUseCase(
+      contactRepository,
+    );
+    final getSalesSupervisorsUseCase = GetSalesSupervisorsUseCase(
+      contactRepository,
+    );
     final getSalesManagersUseCase = GetSalesManagersUseCase(contactRepository);
-    final getSalesGeneralManagersUseCase = GetSalesGeneralManagersUseCase(contactRepository,);
-    final getSalesTeamsPaginatedUseCase = GetSalesTeamsPaginatedUseCase(contactRepository,);
+    final getSalesGeneralManagersUseCase = GetSalesGeneralManagersUseCase(
+      contactRepository,
+    );
+    final getSalesTeamsPaginatedUseCase = GetSalesTeamsPaginatedUseCase(
+      contactRepository,
+    );
     final getLostReasonsUseCase = GetLostReasonsUseCase(contactRepository);
     final getProductTypesUseCase = GetProductTypesUseCase(contactRepository);
     final getPropertyUnitsUseCase = GetPropertyUnitsUseCase(contactRepository);
-    final getPropertyCommercialUnitsUseCase = GetPropertyCommercialUnitsUseCase(contactRepository,);
+    final getPropertyCommercialUnitsUseCase = GetPropertyCommercialUnitsUseCase(
+      contactRepository,
+    );
     final getUnitHierarchyUseCase = GetUnitHierarchyUseCase(contactRepository);
     final getUnitLotsUseCase = GetUnitLotsUseCase(contactRepository);
 
-    final reserveOrderRemoteDataSource = ReserveOrderRemoteDataSourceImpl(dioClient.dio,);
-    final reserveOrderRepository = ReserveOrderRepositoryImpl(reserveOrderRemoteDataSource,);
-    final getReserveStatusesUseCase = GetReserveStatusesUseCase(reserveOrderRepository,);
+    final reserveOrderRemoteDataSource = ReserveOrderRemoteDataSourceImpl(
+      dioClient.dio,
+    );
+    final reserveOrderRepository = ReserveOrderRepositoryImpl(
+      reserveOrderRemoteDataSource,
+    );
+    final getReserveStatusesUseCase = GetReserveStatusesUseCase(
+      reserveOrderRepository,
+    );
     final getCaraBayarUseCase = GetCaraBayarUseCase(reserveOrderRepository);
-    final getWorkCategoryUseCase = GetWorkCategoryUseCase(reserveOrderRepository,);
-    final getCustomerOptionsUseCase = GetCustomerOptionsUseCase(reserveOrderRepository);
+    final getWorkCategoryUseCase = GetWorkCategoryUseCase(
+      reserveOrderRepository,
+    );
+    final getCustomerOptionsUseCase = GetCustomerOptionsUseCase(
+      reserveOrderRepository,
+    );
     final getSelectUnitUseCase = GetSelectUnitUseCase(reserveOrderRepository);
-    final getPaymentTypesUseCase = GetPaymentTypesUseCase(reserveOrderRepository,);
-    final createReserveOrderUseCase = CreateReserveOrderUseCase(reserveOrderRepository);
+    final getPaymentTypesUseCase = GetPaymentTypesUseCase(
+      reserveOrderRepository,
+    );
+    final createReserveOrderUseCase = CreateReserveOrderUseCase(
+      reserveOrderRepository,
+    );
     final ocrKtpUseCase = OcrKtpUseCase(reserveOrderRepository);
     final checkKtpUseCase = CheckKtpUseCase(reserveOrderRepository);
-    final getPropertyVirtualAccountUseCase = GetPropertyVirtualAccountUseCase(reserveOrderRepository);
-    final getReserveOrderListUseCase = GetReserveOrderListUseCase(reserveOrderRepository,);
-    final getReserveOrderFilterSalesUseCase = GetReserveOrderFilterSalesUseCase(reserveOrderRepository);
-    final getReserveOrderDetailUseCase = GetReserveOrderDetailUseCase(reserveOrderRepository,);
-    final updateReserveOrderCustomerUseCase = UpdateReserveOrderCustomerUseCase(reserveOrderRepository,);
-    final topupReserveOrderUseCase = TopupReserveOrderUseCase(reserveOrderRepository);
-    final sendReserveOrderMessageUseCase = SendReserveOrderMessageUseCase(reserveOrderRepository,);
-    final editReserveOrderUseCase = EditReserveOrderUseCase(reserveOrderRepository);
-    final changeReserveOrderUnitUseCase = ChangeReserveOrderUnitUseCase(reserveOrderRepository);
-    final resubmitReserveOrderUseCase = ResubmitReserveOrderUseCase(reserveOrderRepository);
-    final deleteReserveOrderUseCase = DeleteReserveOrderUseCase(reserveOrderRepository);
+    final getPropertyVirtualAccountUseCase = GetPropertyVirtualAccountUseCase(
+      reserveOrderRepository,
+    );
+    final getReserveOrderListUseCase = GetReserveOrderListUseCase(
+      reserveOrderRepository,
+    );
+    final getReserveOrderFilterSalesUseCase = GetReserveOrderFilterSalesUseCase(
+      reserveOrderRepository,
+    );
+    final getReserveOrderDetailUseCase = GetReserveOrderDetailUseCase(
+      reserveOrderRepository,
+    );
+    final updateReserveOrderCustomerUseCase = UpdateReserveOrderCustomerUseCase(
+      reserveOrderRepository,
+    );
+    final topupReserveOrderUseCase = TopupReserveOrderUseCase(
+      reserveOrderRepository,
+    );
+    final sendReserveOrderMessageUseCase = SendReserveOrderMessageUseCase(
+      reserveOrderRepository,
+    );
+    final editReserveOrderUseCase = EditReserveOrderUseCase(
+      reserveOrderRepository,
+    );
+    final changeReserveOrderUnitUseCase = ChangeReserveOrderUnitUseCase(
+      reserveOrderRepository,
+    );
+    final resubmitReserveOrderUseCase = ResubmitReserveOrderUseCase(
+      reserveOrderRepository,
+    );
+    final deleteReserveOrderUseCase = DeleteReserveOrderUseCase(
+      reserveOrderRepository,
+    );
 
-    final siteplanRemoteDataSource = SiteplanRemoteDataSourceImpl(dioClient.dio,);
-    final siteplanRepository = SitePlanRepositoryImpl(siteplanRemoteDataSource,localDataSource,);
+    final siteplanRemoteDataSource = SiteplanRemoteDataSourceImpl(
+      dioClient.dio,
+    );
+    final siteplanRepository = SitePlanRepositoryImpl(
+      siteplanRemoteDataSource,
+      localDataSource,
+    );
 
     final landingPageRemoteDataSource = LandingPageRemoteDataSourceImpl();
-    final landingPageRepository = LandingPageRepositoryImpl(landingPageRemoteDataSource,);
-    final getLandingPageUrlUseCase = GetLandingPageUrlUseCase(landingPageRepository,);
+    final landingPageRepository = LandingPageRepositoryImpl(
+      landingPageRemoteDataSource,
+    );
+    final getLandingPageUrlUseCase = GetLandingPageUrlUseCase(
+      landingPageRepository,
+    );
 
-    final salesKitRemoteDataSource = SalesKitRemoteDataSourceImpl(dioClient.dio,);
+    final salesKitRemoteDataSource = SalesKitRemoteDataSourceImpl(
+      dioClient.dio,
+    );
     final salesKitRepository = SalesKitRepositoryImpl(salesKitRemoteDataSource);
     final getTownshipsUseCase = GetTownshipsUseCase(salesKitRepository);
-    final getTownshipsSalesKitUseCase = GetTownshipsSalesKitUseCase(salesKitRepository,);
+    final getTownshipsSalesKitUseCase = GetTownshipsSalesKitUseCase(
+      salesKitRepository,
+    );
     final getClustersUseCase = GetClustersUseCase(salesKitRepository);
     final getCommercialsUseCase = GetCommercialsUseCase(salesKitRepository);
     final getClusterMediaUseCase = GetClusterMediaUseCase(salesKitRepository);
     final shareCaptionUseCase = ShareCaptionUseCase(salesKitRepository);
 
-    final attendanceRemoteDataSource = AttendanceRemoteDataSourceImpl(dioClient.dio,);
-    final attendanceRepository = AttendanceRepositoryImpl(attendanceRemoteDataSource,);
+    final attendanceRemoteDataSource = AttendanceRemoteDataSourceImpl(
+      dioClient.dio,
+    );
+    final attendanceRepository = AttendanceRepositoryImpl(
+      attendanceRemoteDataSource,
+    );
     final getAttendanceUseCase = GetAttendanceUseCase(attendanceRepository);
-    final getTodayAttendanceUseCase = GetTodayAttendanceUseCase(attendanceRepository,);
+    final getTodayAttendanceUseCase = GetTodayAttendanceUseCase(
+      attendanceRepository,
+    );
     final getLocationsUseCase = GetLocationsUseCase(attendanceRepository);
-    final getOfficeLocationsUseCase = GetOfficeLocationsUseCase(attendanceRepository,);
-    final getAllOfficeLocationsUseCase = GetAllOfficeLocationsUseCase(attendanceRepository,);
-    final submitAttendanceUseCase = SubmitAttendanceUseCase(attendanceRepository,);
-    final submitAttendanceActivityUseCase = SubmitAttendanceActivityUseCase(attendanceRepository,);
-    final getAttendanceActivityUseCase = GetAttendanceActivityUseCase(attendanceRepository,);
+    final getOfficeLocationsUseCase = GetOfficeLocationsUseCase(
+      attendanceRepository,
+    );
+    final getAllOfficeLocationsUseCase = GetAllOfficeLocationsUseCase(
+      attendanceRepository,
+    );
+    final submitAttendanceUseCase = SubmitAttendanceUseCase(
+      attendanceRepository,
+    );
+    final submitAttendanceActivityUseCase = SubmitAttendanceActivityUseCase(
+      attendanceRepository,
+    );
+    final getAttendanceActivityUseCase = GetAttendanceActivityUseCase(
+      attendanceRepository,
+    );
     final validasiCheckInUseCase = ValidasiCheckInUseCase(attendanceRepository);
-    final getAttendanceApprovalTodayUseCase = GetAttendanceApprovalTodayUseCase(attendanceRepository,);
-    final postAttendanceApprovalUseCase = PostAttendanceApprovalUseCase(attendanceRepository,);
+    final getAttendanceApprovalTodayUseCase = GetAttendanceApprovalTodayUseCase(
+      attendanceRepository,
+    );
+    final postAttendanceApprovalUseCase = PostAttendanceApprovalUseCase(
+      attendanceRepository,
+    );
+
+    final marketingFeedRemoteDataSource = MarketingFeedRemoteDataSourceImpl(
+      dioClient.dio,
+    );
+    final marketingFeedRepository = MarketingFeedRepositoryImpl(
+      marketingFeedRemoteDataSource,
+    );
+    final appMenuRepository = AppMenuRepositoryImpl(
+      AppMenuRemoteDataSourceImpl(dioClient.dio),
+    );
+    // Polling statistik kiriman yang sedang terlihat (Home dan profil).
+    FeedLiveStats.instance.attach(marketingFeedRepository);
+    // Pilihan audience (izin, township, tim, subtree, user) untuk composer dan form kartu.
+    FeedAudienceLookup.instance.attach(marketingFeedRepository);
+    final getFeedPostsUseCase = GetFeedPostsUseCase(marketingFeedRepository);
+    final getFeedPostUseCase = GetFeedPostUseCase(marketingFeedRepository);
+    final getPersonalFunnelUseCase = GetPersonalFunnelUseCase(
+      marketingFeedRepository,
+    );
+    final getWallOfFameUseCase = GetWallOfFameUseCase(marketingFeedRepository);
+    final reactFeedPostUseCase = ReactFeedPostUseCase(marketingFeedRepository);
+    final voteFeedPollUseCase = VoteFeedPollUseCase(marketingFeedRepository);
+    final getFeedCommentsUseCase = GetFeedCommentsUseCase(
+      marketingFeedRepository,
+    );
+    final addFeedCommentUseCase = AddFeedCommentUseCase(
+      marketingFeedRepository,
+    );
+    final toggleFeedCommentLikeUseCase = ToggleFeedCommentLikeUseCase(
+      marketingFeedRepository,
+    );
+    final shareFeedMomentUseCase = ShareFeedMomentUseCase(
+      marketingFeedRepository,
+    );
+    final getMySubmissionsUseCase = GetMySubmissionsUseCase(
+      marketingFeedRepository,
+    );
+    final setProfilePinUseCase = SetProfilePinUseCase(marketingFeedRepository);
+    final getFameProgramsUseCase = GetFameProgramsUseCase(
+      marketingFeedRepository,
+    );
+    final saveFeedPostUseCase = SaveFeedPostUseCase(marketingFeedRepository);
+    final getFeedDraftsUseCase = GetFeedDraftsUseCase(marketingFeedRepository);
+    final getFeedCalendarUseCase = GetFeedCalendarUseCase(
+      marketingFeedRepository,
+    );
+    final publishFeedPostNowUseCase = PublishFeedPostNowUseCase(
+      marketingFeedRepository,
+    );
+    final deleteFeedPostUseCase = DeleteFeedPostUseCase(
+      marketingFeedRepository,
+    );
+    final getMyProfileUseCase = GetMyProfileUseCase(marketingFeedRepository);
+    final searchFeedPostsUseCase = SearchFeedPostsUseCase(
+      marketingFeedRepository,
+    );
+    final searchFeedPeopleUseCase = SearchFeedPeopleUseCase(
+      marketingFeedRepository,
+    );
 
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
@@ -700,7 +921,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   getLocationsUseCase: getLocationsUseCase,
                   getOfficeLocationsUseCase: getOfficeLocationsUseCase,
                   submitAttendanceUseCase: submitAttendanceUseCase,
-                  submitAttendanceActivityUseCase:submitAttendanceActivityUseCase,
+                  submitAttendanceActivityUseCase:
+                      submitAttendanceActivityUseCase,
                 ),
               ),
               BlocProvider(
@@ -770,28 +992,35 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 ),
               ),
               BlocProvider(
-                create: (_) =>
-                    CreateReserveOrderCubit(createReserveOrderUseCase, ocrKtpUseCase, checkKtpUseCase),
+                create: (_) => CreateReserveOrderCubit(
+                  createReserveOrderUseCase,
+                  ocrKtpUseCase,
+                  checkKtpUseCase,
+                ),
               ),
               // VA unit (GET /property/virtual-account) — dipakai juga detail unit Site Plan.
               RepositoryProvider.value(value: getPropertyVirtualAccountUseCase),
               BlocProvider(
                 create: (_) => ReserveVirtualAccountCubit(
-                  getPropertyVirtualAccountUseCase: getPropertyVirtualAccountUseCase,
+                  getPropertyVirtualAccountUseCase:
+                      getPropertyVirtualAccountUseCase,
                 ),
               ),
               BlocProvider(
                 create: (_) => ReserveOrderListCubit(
                   getReserveOrderListUseCase: getReserveOrderListUseCase,
-                  getReserveOrderFilterSalesUseCase: getReserveOrderFilterSalesUseCase,
+                  getReserveOrderFilterSalesUseCase:
+                      getReserveOrderFilterSalesUseCase,
                 ),
               ),
               BlocProvider(
                 create: (_) => ReserveOrderDetailCubit(
                   getReserveOrderDetailUseCase: getReserveOrderDetailUseCase,
-                  updateReserveOrderCustomerUseCase:updateReserveOrderCustomerUseCase,
+                  updateReserveOrderCustomerUseCase:
+                      updateReserveOrderCustomerUseCase,
                   topupReserveOrderUseCase: topupReserveOrderUseCase,
-                  sendReserveOrderMessageUseCase:sendReserveOrderMessageUseCase,
+                  sendReserveOrderMessageUseCase:
+                      sendReserveOrderMessageUseCase,
                   editReserveOrderUseCase: editReserveOrderUseCase,
                   changeReserveOrderUnitUseCase: changeReserveOrderUnitUseCase,
                   resubmitReserveOrderUseCase: resubmitReserveOrderUseCase,
@@ -805,7 +1034,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   getSalesExecutivesUseCase: getSalesExecutivesUseCase,
                   getSalesSupervisorsUseCase: getSalesSupervisorsUseCase,
                   getSalesManagersUseCase: getSalesManagersUseCase,
-                  getSalesGeneralManagersUseCase: getSalesGeneralManagersUseCase,
+                  getSalesGeneralManagersUseCase:
+                      getSalesGeneralManagersUseCase,
                   getSalesTeamsPaginatedUseCase: getSalesTeamsPaginatedUseCase,
                   getSalesChannelDetailsUseCase: getSalesChannelDetailsUseCase,
                 ),
@@ -867,6 +1097,81 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   getClusterMediaUseCase,
                   shareCaptionUseCase,
                 ),
+              ),
+              BlocProvider(
+                create: (_) => AppMenuCubit(
+                  getAppMenuUseCase: GetAppMenuUseCase(appMenuRepository),
+                ),
+              ),
+              BlocProvider(
+                create: (_) => MarketingFeedCubit(
+                  getFeedPostsUseCase: getFeedPostsUseCase,
+                  getFeedPostUseCase: getFeedPostUseCase,
+                  getPersonalFunnelUseCase: getPersonalFunnelUseCase,
+                  getWallOfFameUseCase: getWallOfFameUseCase,
+                  reactFeedPostUseCase: reactFeedPostUseCase,
+                  voteFeedPollUseCase: voteFeedPollUseCase,
+                  getMySubmissionsUseCase: getMySubmissionsUseCase,
+                  setProfilePinUseCase: setProfilePinUseCase,
+                  getFameProgramsUseCase: getFameProgramsUseCase,
+                  repository: marketingFeedRepository,
+                ),
+              ),
+              BlocProvider(
+                create: (_) =>
+                    FeedListCubit(repository: marketingFeedRepository),
+              ),
+              BlocProvider(
+                create: (_) => FeedCommentsCubit(
+                  getFeedCommentsUseCase: getFeedCommentsUseCase,
+                  addFeedCommentUseCase: addFeedCommentUseCase,
+                  toggleFeedCommentLikeUseCase: toggleFeedCommentLikeUseCase,
+                  repository: marketingFeedRepository,
+                ),
+              ),
+              BlocProvider(
+                create: (_) => FeedComposeCubit(
+                  shareFeedMomentUseCase: shareFeedMomentUseCase,
+                  saveFeedPostUseCase: saveFeedPostUseCase,
+                  repository: marketingFeedRepository,
+                ),
+              ),
+              BlocProvider(
+                create: (_) => FeedDraftsCubit(
+                  getFeedDraftsUseCase: getFeedDraftsUseCase,
+                  publishFeedPostNowUseCase: publishFeedPostNowUseCase,
+                  deleteFeedPostUseCase: deleteFeedPostUseCase,
+                ),
+              ),
+              BlocProvider(
+                create: (_) => FeedCalendarCubit(
+                  getFeedCalendarUseCase: getFeedCalendarUseCase,
+                ),
+              ),
+              BlocProvider(
+                create: (_) =>
+                    FameManageCubit(repository: marketingFeedRepository),
+              ),
+              BlocProvider(
+                create: (_) =>
+                    FameFormCubit(repository: marketingFeedRepository),
+              ),
+              BlocProvider(
+                create: (_) =>
+                    MyProfileCubit(
+                      getMyProfileUseCase: getMyProfileUseCase,
+                      reactFeedPostUseCase: reactFeedPostUseCase,
+                      voteFeedPollUseCase: voteFeedPollUseCase,
+                    ),
+              ),
+              BlocProvider(
+                create: (_) => FeedSearchCubit(
+                  searchFeedPostsUseCase: searchFeedPostsUseCase,
+                  searchFeedPeopleUseCase: searchFeedPeopleUseCase,
+                ),
+              ),
+              BlocProvider(
+                create: (_) => FeedReportCubit(repository: marketingFeedRepository),
               ),
             ],
             child: MultiBlocListener(
