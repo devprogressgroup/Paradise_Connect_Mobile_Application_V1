@@ -386,6 +386,7 @@ class ReserveOrderRemoteDataSourceImpl implements ReserveOrderRemoteDataSource {
     int reserveOrderId,
   ) async {
     try {
+      print('Fetching reserve order detail for ID: $reserveOrderId');
       final response = await dio.get('/reserve-order/detail/$reserveOrderId');
 
       if (response.data['status'] == true) {
