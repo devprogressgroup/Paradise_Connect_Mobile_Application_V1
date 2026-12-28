@@ -2,7 +2,6 @@
 
 import 'dart:convert';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
 import 'package:progress_group/core/utils/helpers/error_message.dart';
 import 'package:progress_group/features/contact/data/models/activity/activitty_prospect_status._model.dart';
 import 'package:progress_group/features/contact/data/models/activity/activity_api_model.dart';
@@ -357,6 +356,11 @@ class ContactRemoteDataSourceImpl implements ContactRemoteDataSource {
     
     params.toJson().forEach((key, value) {
       if (key == 'properties_json' || key == 'properties' || value == null) return;
+      // skip_dates (Map tahap → tanggal) dikirim sebagai skip_dates[<tahap>] supaya tetap terbaca server.
+      if (key == 'skip_dates' && value is Map) {
+        value.forEach((stage, date) => data['skip_dates[$stage]'] = date);
+        return;
+      }
       if (value is List || value is Map) return;
       data[key] = value;
     });
@@ -405,10 +409,8 @@ class ContactRemoteDataSourceImpl implements ContactRemoteDataSource {
   Future<ContactModel> updateContact(int id, CreateContactParams params) async {
     try {
       final hasFiles = params.propertyFileBytes?.isNotEmpty == true;
-      final response = await dio.patch(
-        '/contacts/$id',
-        data: hasFiles ? _buildFormData(params) : params.toJson(),
-      );
+      final data = hasFiles ? _buildFormData(params) : params.toJson();
+      final response = await dio.patch('/contacts/$id', data: data);
 
       if (response.data['status'] != true) {
         throw Exception(response.data['message'] ?? 'Failed to update contact');
@@ -636,6 +638,8 @@ class ContactRemoteDataSourceImpl implements ContactRemoteDataSource {
         final body = <String, dynamic>{
           if (params.dealId != null) 'deal_id': params.dealId,
           if (params.activityId != null) 'activity_id': params.activityId,
+          if (params.reserveOrderId != null) 'reserve_order_id': params.reserveOrderId,
+          if (params.postToMessage) 'post_to_message': true,
           'attachment_type_id': params.attachmentTypeId,
           if (params.attachmentNote != null) 'attachment_note': params.attachmentNote,
           'files': filesDataUris,
@@ -654,6 +658,8 @@ class ContactRemoteDataSourceImpl implements ContactRemoteDataSource {
       final body = <String, dynamic>{
         if (params.dealId != null) 'deal_id': params.dealId,
         if (params.activityId != null) 'activity_id': params.activityId,
+        if (params.reserveOrderId != null) 'reserve_order_id': params.reserveOrderId,
+        if (params.postToMessage) 'post_to_message': true,
         'attachment_type_id': params.attachmentTypeId,
         if (params.attachmentNote != null) 'attachment_note': params.attachmentNote,
         if (fileBase64.isNotEmpty) ...{
@@ -720,6 +726,7 @@ class ContactRemoteDataSourceImpl implements ContactRemoteDataSource {
       final body = <String, dynamic>{
         if (params.dealId != null) 'deal_id': params.dealId,
         if (params.activityId != null) 'activity_id': params.activityId,
+        if (params.reserveOrderTtsId != null) 'reserve_order_tts_id': params.reserveOrderTtsId,
         'attachment_type_id': params.attachmentTypeId,
         if (params.attachmentNote != null) 'attachment_note': params.attachmentNote,
         if (fileBase64.isNotEmpty) ...{
@@ -729,7 +736,7 @@ class ContactRemoteDataSourceImpl implements ContactRemoteDataSource {
         },
       };
 
-      
+
 
       final response = await dio.patch(
         '/contacts/$contactId/attachments/$attachmentId',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_section.dart';
 import '../../constants/colors.dart';
 
 class _ShimmerBox extends StatelessWidget {
@@ -7,7 +8,11 @@ class _ShimmerBox extends StatelessWidget {
   final double height;
   final double borderRadius;
 
-  const _ShimmerBox({required this.width, required this.height, this.borderRadius = 8});
+  const _ShimmerBox({
+    required this.width,
+    required this.height,
+    this.borderRadius = 8,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +34,6 @@ Widget _shimmerWrap({required Widget child}) {
     child: child,
   );
 }
-
 
 class ShimmerContactItem extends StatelessWidget {
   const ShimmerContactItem({super.key});
@@ -115,49 +119,54 @@ Widget buildContactPageShimmer() {
         _ShimmerBox(width: 120, height: 13, borderRadius: 4),
         const SizedBox(height: 12),
 
-        ...List.generate(8, (_) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Container(
-            height: 70,
-            decoration: BoxDecoration(
-              color: Color(whiteColor),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      const _ShimmerBox(width: 40, height: 40, borderRadius: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _ShimmerBox(width: double.infinity, height: 14),
-                            const SizedBox(height: 6),
-                            _ShimmerBox(width: 140, height: 12),
-                          ],
+        ...List.generate(
+          8,
+          (_) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              height: 70,
+              decoration: BoxDecoration(
+                color: Color(whiteColor),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const _ShimmerBox(
+                          width: 40,
+                          height: 40,
+                          borderRadius: 20,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _ShimmerBox(width: double.infinity, height: 14),
+                              const SizedBox(height: 6),
+                              _ShimmerBox(width: 140, height: 12),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                const _ShimmerBox(width: 27, height: 27, borderRadius: 4),
-              ],
+                  const SizedBox(width: 8),
+                  const _ShimmerBox(width: 27, height: 27, borderRadius: 4),
+                ],
+              ),
             ),
           ),
-        )),
+        ),
       ],
     ),
   );
 }
-
-
 
 class ShimmerActivityItem extends StatelessWidget {
   const ShimmerActivityItem({super.key});
@@ -171,29 +180,23 @@ class ShimmerActivityItem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              decoration: BoxDecoration(color: Color(grey3Color), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                color: Color(grey3Color),
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  
-                  
-                  
-                  
-                  
-                  
-                  
-                  
                   const SizedBox(width: 12),
                   Expanded(
                     child: Container(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          
-                          
-                          
-                          
-                          _ShimmerBox(width: double.infinity, height: MediaQuery.of(context).size.height * 0.25),
+                          _ShimmerBox(
+                            width: double.infinity,
+                            height: MediaQuery.of(context).size.height * 0.25,
+                          ),
                         ],
                       ),
                     ),
@@ -217,7 +220,158 @@ Widget buildActivityShimmer() {
   );
 }
 
+/// Shimmer untuk daftar kiriman (Feed, pencarian, reel): beberapa kartu kiriman.
+Widget buildPostFeedShimmer({
+  EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 16, 16, 16),
+}) {
+  // Tiga bentuk kartu seperti kiriman asli: dengan media, teks saja, dan poll.
+  const cards = [
+    ShimmerPostCardItem(withMedia: true),
+    ShimmerPostCardItem(),
+    ShimmerPostCardItem(withPoll: true),
+  ];
+  return ListView.separated(
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    padding: padding,
+    itemCount: cards.length,
+    separatorBuilder: (_, __) => const SizedBox(height: 12),
+    itemBuilder: (_, i) => cards[i],
+  );
+}
 
+/// Satu kartu kiriman, bentuknya mengikuti FeedPostCard: header (avatar, nama, waktu), teks,
+/// media atau poll (hanya kalau ada), dan baris ikon dengan baris "Jadi yang pertama berkomentar".
+/// Latar kartu berada di luar shimmer, supaya kotak-kotak di dalamnya yang berkilau dan bentuk kartu tetap utuh.
+class ShimmerPostCardItem extends StatelessWidget {
+  final bool withMedia;
+  final bool withPoll;
+
+  const ShimmerPostCardItem({super.key, this.withMedia = false, this.withPoll = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: feedCardDecoration(),
+      child: _shimmerWrap(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const _ShimmerBox(width: 38, height: 38, borderRadius: 19),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _ShimmerBox(width: 120, height: 12),
+                          const SizedBox(height: 6),
+                          const _ShimmerBox(width: 80, height: 10),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const _ShimmerBox(width: double.infinity, height: 12),
+                  const SizedBox(height: 6),
+                  const _ShimmerBox(width: 180, height: 12),
+                  if (withPoll) ...[
+                    const SizedBox(height: 10),
+                    const _ShimmerBox(width: double.infinity, height: 40, borderRadius: 10),
+                    const SizedBox(height: 6),
+                    const _ShimmerBox(width: double.infinity, height: 40, borderRadius: 10),
+                  ],
+                ],
+              ),
+            ),
+            if (withMedia)
+              const AspectRatio(
+                aspectRatio: 16 / 10,
+                child: _ShimmerBox(width: double.infinity, height: double.infinity, borderRadius: 0),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      _ShimmerBox(width: 16, height: 16, borderRadius: 4),
+                      SizedBox(width: 12),
+                      _ShimmerBox(width: 16, height: 16, borderRadius: 4),
+                      SizedBox(width: 12),
+                      _ShimmerBox(width: 16, height: 16, borderRadius: 4),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const _ShimmerBox(width: 150, height: 10),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shimmer untuk daftar Feeds: kartu dengan thumbnail, badge, judul, subjudul, dan waktu.
+Widget buildFeedListShimmer() {
+  return ListView.builder(
+    physics: const NeverScrollableScrollPhysics(),
+    padding: const EdgeInsets.all(16),
+    itemCount: 5,
+    itemBuilder: (_, __) => const ShimmerFeedCardItem(),
+  );
+}
+
+class ShimmerFeedCardItem extends StatelessWidget {
+  const ShimmerFeedCardItem({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: _shimmerWrap(
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Color(whiteColor),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _ShimmerBox(width: 68, height: 68),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _ShimmerBox(width: 90, height: 18, borderRadius: 6),
+                    const SizedBox(height: 8),
+                    const _ShimmerBox(width: double.infinity, height: 14),
+                    const SizedBox(height: 6),
+                    const _ShimmerBox(width: 140, height: 12),
+                    const SizedBox(height: 6),
+                    const _ShimmerBox(width: 90, height: 11),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class ShimmerAttachmentItem extends StatelessWidget {
   const ShimmerAttachmentItem({super.key});
@@ -266,8 +420,6 @@ Widget buildAttachmentShimmer() {
     itemBuilder: (_, __) => const ShimmerAttachmentItem(),
   );
 }
-
-
 
 class ShimmerInboxItem extends StatelessWidget {
   const ShimmerInboxItem({super.key});
@@ -324,7 +476,8 @@ Widget buildInboxShimmer() {
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
       itemCount: 10,
-      separatorBuilder: (_, __) => Divider(height: 1, color: Color(greyShade100)),
+      separatorBuilder: (_, __) =>
+          Divider(height: 1, color: Color(greyShade100)),
       itemBuilder: (_, __) => const ShimmerInboxItem(),
     ),
   );
@@ -360,16 +513,21 @@ Widget buildHomeTaskShimmer() {
         ),
         child: _shimmerWrap(
           child: Column(
-            children: List.generate(3, (_) => Container(
-              height: 60,
-              margin: const EdgeInsets.symmetric(horizontal: 6,vertical: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Color(whiteColor),
-                borderRadius: BorderRadius.circular(8),
+            children: List.generate(
+              3,
+              (_) => Container(
+                height: 60,
+                margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Color(whiteColor),
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
-             
-            )),
+            ),
           ),
         ),
       ),
@@ -383,23 +541,30 @@ Widget buildProspectStatusShimmer() {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          decoration: BoxDecoration(
-          
-            borderRadius: BorderRadius.circular(10),
-          ),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10)),
           child: Column(
-            children: List.generate(6, (i) => Container(
-              height: 44,
-              margin: EdgeInsets.only(left: 14, right: 14, top: i == 0 ? 8 : 0, bottom: 8),
-              decoration: BoxDecoration(color: Color(whiteColor), borderRadius: BorderRadius.circular(6)),
-            )),
+            children: List.generate(
+              6,
+              (i) => Container(
+                height: 44,
+                margin: EdgeInsets.only(
+                  left: 14,
+                  right: 14,
+                  top: i == 0 ? 8 : 0,
+                  bottom: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Color(whiteColor),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ),
           ),
         ),
       ],
     ),
   );
 }
-
 
 Widget buildHomeChartShimmer() {
   return _shimmerWrap(
@@ -424,7 +589,28 @@ Widget buildHomeChartShimmer() {
   );
 }
 
-
+/// Bar funnel "Progress Kamu" saat data belum ada: hanya bar (5 tahap, tinggi bervariasi),
+/// tanpa placeholder angka dan label. Dipakai di dalam SizedBox tinggi 112 pada kartu.
+Widget buildProgressFunnelShimmer() {
+  const barHeights = [40.0, 60.0, 76.0, 52.0, 30.0];
+  return _shimmerWrap(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < barHeights.length; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(
+            child: _ShimmerBox(
+              width: double.infinity,
+              height: barHeights[i],
+              borderRadius: 6,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
 
 class ShimmerSaleskitCard extends StatelessWidget {
   const ShimmerSaleskitCard({super.key});
@@ -466,8 +652,6 @@ Widget buildSaleskitShimmer() {
   );
 }
 
-
-
 Widget buildActivityLogShimmer() {
   return ListView.builder(
     physics: const NeverScrollableScrollPhysics(),
@@ -484,8 +668,16 @@ Widget buildActivityLogShimmer() {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              
-              Container(width: 5, decoration: BoxDecoration(color: Color(whiteColor), borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)))),
+              Container(
+                width: 5,
+                decoration: BoxDecoration(
+                  color: Color(whiteColor),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(12),
+                    bottomLeft: Radius.circular(12),
+                  ),
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Padding(
@@ -493,13 +685,16 @@ Widget buildActivityLogShimmer() {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Row(
                             children: [
-                              const _ShimmerBox(width: 40, height: 40, borderRadius: 20),
+                              const _ShimmerBox(
+                                width: 40,
+                                height: 40,
+                                borderRadius: 20,
+                              ),
                               const SizedBox(width: 8),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,16 +711,20 @@ Widget buildActivityLogShimmer() {
                             children: [
                               _ShimmerBox(width: 40, height: 11),
                               const SizedBox(height: 4),
-                              _ShimmerBox(width: 56, height: 18, borderRadius: 4),
+                              _ShimmerBox(
+                                width: 56,
+                                height: 18,
+                                borderRadius: 4,
+                              ),
                             ],
                           ),
                         ],
                       ),
                       const SizedBox(height: 10),
-                      
+
                       _ShimmerBox(width: 180, height: 11),
                       const SizedBox(height: 10),
-                      
+
                       Row(
                         children: [
                           _ShimmerBox(width: 100, height: 100, borderRadius: 8),
@@ -546,12 +745,10 @@ Widget buildActivityLogShimmer() {
   );
 }
 
-
 Widget buildAttendanceFloatingCardShimmer() {
   return _shimmerWrap(
     child: Column(
       children: [
-        
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Container(
@@ -563,7 +760,7 @@ Widget buildAttendanceFloatingCardShimmer() {
           ),
         ),
         const SizedBox(height: 5),
-        
+
         SizedBox(
           height: 180,
           child: Column(
@@ -583,7 +780,6 @@ Widget buildAttendanceFloatingCardShimmer() {
     ),
   );
 }
-
 
 Widget buildDashboardTopShimmer() {
   return _shimmerWrap(
@@ -611,7 +807,6 @@ Widget buildDashboardTopShimmer() {
   );
 }
 
-
 Widget buildDashboardChartHeaderShimmer() {
   return _shimmerWrap(
     child: Column(
@@ -631,7 +826,6 @@ Widget buildDashboardChartHeaderShimmer() {
   );
 }
 
-
 Widget buildInboxFilterShimmer() {
   return _shimmerWrap(
     child: Row(
@@ -645,7 +839,6 @@ Widget buildInboxFilterShimmer() {
     ),
   );
 }
-
 
 Widget buildInboxTabBarShimmer() {
   return _shimmerWrap(
@@ -682,7 +875,6 @@ Widget buildInboxTabBarShimmer() {
   );
 }
 
-
 Widget buildLogHeaderShimmer() {
   return _shimmerWrap(
     child: Row(
@@ -695,23 +887,32 @@ Widget buildLogHeaderShimmer() {
   );
 }
 
-
 Widget buildAttendanceTabButtonShimmer() {
   return _shimmerWrap(
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          Expanded(child: _ShimmerBox(width: double.infinity, height: 30, borderRadius: 12)),
+          Expanded(
+            child: _ShimmerBox(
+              width: double.infinity,
+              height: 30,
+              borderRadius: 12,
+            ),
+          ),
           const SizedBox(width: 8),
-          Expanded(child: _ShimmerBox(width: double.infinity, height: 30, borderRadius: 12)),
+          Expanded(
+            child: _ShimmerBox(
+              width: double.infinity,
+              height: 30,
+              borderRadius: 12,
+            ),
+          ),
         ],
       ),
     ),
   );
 }
-
-
 
 Widget buildAttendanceShimmer() {
   return ListView.builder(
@@ -756,73 +957,66 @@ Widget buildAttendanceShimmer() {
   );
 }
 
-
-
+/// Shimmer halaman profil (Profil saya / profil user lain): header, statistik, tab, lalu daftar kiriman.
+/// Susunannya mengikuti _header, _stats, dan _tabs di halaman profil. Latar header berada di luar shimmer.
 Widget buildProfileShimmer() {
   return SingleChildScrollView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(16),
-    child: _shimmerWrap(
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
           color: Color(whiteColor),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          child: _shimmerWrap(
+            child: const Column(
               children: [
-                const _ShimmerBox(width: 60, height: 60, borderRadius: 30),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _ShimmerBox(width: double.infinity, height: 16),
-                      const SizedBox(height: 6),
-                      _ShimmerBox(width: 120, height: 12),
-                      const SizedBox(height: 4),
-                      _ShimmerBox(width: 90, height: 11),
-                    ],
+                _ShimmerBox(width: 96, height: 96, borderRadius: 48),
+                SizedBox(height: 12),
+                _ShimmerBox(width: 160, height: 18),
+                SizedBox(height: 8),
+                _ShimmerBox(width: 120, height: 24, borderRadius: 999),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: _shimmerWrap(
+            child: const Row(
+              children: [
+                Expanded(child: Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: _ShimmerBox(width: double.infinity, height: 72, borderRadius: 12))),
+                Expanded(child: Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: _ShimmerBox(width: double.infinity, height: 72, borderRadius: 12))),
+                Expanded(child: Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: _ShimmerBox(width: double.infinity, height: 72, borderRadius: 12))),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Divider(color: Color(grey10Color)),
+        Container(
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: Color(grey10Color))),
+          ),
+          child: _shimmerWrap(
+            child: Row(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Center(child: _ShimmerBox(width: 56, height: 14)),
+                    ),
                   ),
-                ),
               ],
             ),
-            const SizedBox(height: 8),
-            _ShimmerBox(width: 180, height: 12),
-            const SizedBox(height: 16),
-            Container(height: 1, color: Color(whiteColor)),
-            const SizedBox(height: 16),
-            ...List.generate(4, (_) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _ShimmerBox(width: 80, height: 12),
-                  const SizedBox(height: 6),
-                  _ShimmerBox(width: double.infinity, height: 48, borderRadius: 14),
-                ],
-              ),
-            )),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: _ShimmerBox(width: double.infinity, height: 48, borderRadius: 14)),
-                const SizedBox(width: 20),
-                Expanded(child: _ShimmerBox(width: double.infinity, height: 48, borderRadius: 14)),
-              ],
-            ),
-          ],
+          ),
         ),
-      ),
+        buildPostFeedShimmer(),
+      ],
     ),
   );
 }
-
-
 
 Widget buildNotifShimmer() {
   return ListView.builder(
@@ -864,7 +1058,6 @@ Widget buildNotifShimmer() {
   );
 }
 
-
 Widget buildSiteplanShimmer() {
   return _shimmerWrap(
     child: Column(
@@ -877,13 +1070,10 @@ Widget buildSiteplanShimmer() {
             borderRadius: BorderRadius.circular(12),
           ),
         ),
-       
       ],
     ),
   );
 }
-
-
 
 class ShimmerMessageItem extends StatelessWidget {
   final bool isMe;
@@ -922,7 +1112,9 @@ class ShimmerMessageItem extends StatelessWidget {
               height: 36,
               decoration: BoxDecoration(
                 color: Color(whiteColor),
-                borderRadius: BorderRadius.circular(12).copyWith(topLeft: Radius.zero),
+                borderRadius: BorderRadius.circular(
+                  12,
+                ).copyWith(topLeft: Radius.zero),
               ),
             ),
           ],
@@ -951,7 +1143,9 @@ class ShimmerMessageItem extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(
               color: Color(whiteColor),
-              borderRadius: BorderRadius.circular(12).copyWith(topRight: Radius.zero),
+              borderRadius: BorderRadius.circular(
+                12,
+              ).copyWith(topRight: Radius.zero),
             ),
           ),
         ],
@@ -970,49 +1164,48 @@ Widget buildMessageShimmer() {
   );
 }
 
-
 Widget buildActivityPageShimmer() {
   return _shimmerWrap(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        
-        ...List.generate(6, (_) => Container(
-          margin: const EdgeInsets.only(bottom: 10, left: 16, right: 16),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: Color(whiteColor),
-            borderRadius: BorderRadius.circular(10),
+        ...List.generate(
+          6,
+          (_) => Container(
+            margin: const EdgeInsets.only(bottom: 10, left: 16, right: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Color(whiteColor),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const _ShimmerBox(width: 40, height: 40, borderRadius: 20),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _ShimmerBox(width: 140, height: 13),
+                        const SizedBox(height: 6),
+                        _ShimmerBox(width: 100, height: 11),
+                        const SizedBox(height: 4),
+                        _ShimmerBox(width: 120, height: 10),
+                      ],
+                    ),
+                  ],
+                ),
+                const _ShimmerBox(width: 30, height: 30, borderRadius: 4),
+              ],
+            ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const _ShimmerBox(width: 40, height: 40, borderRadius: 20),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _ShimmerBox(width: 140, height: 13),
-                      const SizedBox(height: 6),
-                      _ShimmerBox(width: 100, height: 11),
-                      const SizedBox(height: 4),
-                      _ShimmerBox(width: 120, height: 10),
-                    ],
-                  ),
-                ],
-              ),
-              const _ShimmerBox(width: 30, height: 30, borderRadius: 4),
-            ],
-          ),
-        )),
+        ),
       ],
     ),
   );
 }
-
-
 
 Widget buildTaskShimmer() {
   return _shimmerWrap(
@@ -1052,22 +1245,28 @@ Widget buildTaskShimmer() {
   );
 }
 
-
 Widget _buildShimmerGridCard() {
   return Container(
-    
     child: Column(
       children: [
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-            child: _ShimmerBox(width: double.infinity, height: double.infinity, borderRadius: 6),
+            child: _ShimmerBox(
+              width: double.infinity,
+              height: double.infinity,
+              borderRadius: 6,
+            ),
           ),
         ),
         SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: _ShimmerBox(width: double.infinity, height: 12 ,borderRadius: 4,),
+          child: _ShimmerBox(
+            width: double.infinity,
+            height: 12,
+            borderRadius: 4,
+          ),
         ),
       ],
     ),
@@ -1091,7 +1290,6 @@ Widget buildSaleskitDetailShimmer() {
   );
 }
 
-
 Widget buildContactHeaderNameShimmer() {
   return _shimmerWrap(
     child: Column(
@@ -1104,7 +1302,6 @@ Widget buildContactHeaderNameShimmer() {
     ),
   );
 }
-
 
 Widget buildApprovalShimmer() {
   return ListView.builder(
@@ -1152,7 +1349,6 @@ Widget buildApprovalShimmer() {
   );
 }
 
-
 class ShimmerBottomNav extends StatelessWidget {
   final int itemCount;
   final double itemSize;
@@ -1166,20 +1362,36 @@ class ShimmerBottomNav extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: List.generate(
           itemCount,
-          (_) => _ShimmerBox(width: itemSize, height: itemSize, borderRadius: 8),
+          (_) =>
+              _ShimmerBox(width: itemSize, height: itemSize, borderRadius: 8),
         ),
       ),
     );
   }
 }
 
-
 Widget _unitDetailSpecRow() {
   return Row(
     children: [
-      Expanded(child: Container(height: 75, decoration: BoxDecoration(color: Color(whiteColor), borderRadius: BorderRadius.circular(8)))),
+      Expanded(
+        child: Container(
+          height: 75,
+          decoration: BoxDecoration(
+            color: Color(whiteColor),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+      ),
       const SizedBox(width: 10),
-      Expanded(child: Container(height: 75, decoration: BoxDecoration(color: Color(whiteColor), borderRadius: BorderRadius.circular(8)))),
+      Expanded(
+        child: Container(
+          height: 75,
+          decoration: BoxDecoration(
+            color: Color(whiteColor),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+      ),
     ],
   );
 }
@@ -1189,7 +1401,10 @@ Widget _unitDetailPriceCardShimmer() {
     margin: const EdgeInsets.only(bottom: 12),
     width: double.infinity,
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: Color(whiteColor), borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(
+      color: Color(whiteColor),
+      borderRadius: BorderRadius.circular(12),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1232,7 +1447,10 @@ Widget buildUnitDetailShimmer() {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: Color(whiteColor), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: Color(whiteColor),
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1284,7 +1502,8 @@ Widget buildUnitDetailShimmer() {
 }
 
 Widget buildFormShimmer({bool showHeader = true}) {
-  Widget fieldRow({double labelWidth = 100, double fieldHeight = 44}) => Padding(
+  Widget fieldRow({double labelWidth = 100, double fieldHeight = 44}) =>
+      Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1300,15 +1519,15 @@ Widget buildFormShimmer({bool showHeader = true}) {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        fieldRow(labelWidth: 110),           
-        fieldRow(labelWidth: 80),            
-        fieldRow(labelWidth: 60),            
-        fieldRow(labelWidth: 120),           
-        fieldRow(labelWidth: 90),            
-        fieldRow(labelWidth: 70),            
-        fieldRow(labelWidth: 70),            
-        fieldRow(labelWidth: 40, fieldHeight: 80), 
-        _ShimmerBox(width: double.infinity, height: 48, borderRadius: 12), 
+        fieldRow(labelWidth: 110),
+        fieldRow(labelWidth: 80),
+        fieldRow(labelWidth: 60),
+        fieldRow(labelWidth: 120),
+        fieldRow(labelWidth: 90),
+        fieldRow(labelWidth: 70),
+        fieldRow(labelWidth: 70),
+        fieldRow(labelWidth: 40, fieldHeight: 80),
+        _ShimmerBox(width: double.infinity, height: 48, borderRadius: 12),
       ],
     ),
   );

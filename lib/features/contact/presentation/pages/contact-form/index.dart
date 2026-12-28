@@ -1,10 +1,11 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:progress_group/core/services/analytics_service.dart';
+import 'package:progress_group/core/services/contact_picker_service.dart';
 import 'package:progress_group/core/utils/widget/custom_button.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
 import 'package:progress_group/core/services/salesbook_sync_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_contacts/flutter_contacts.dart' as fc;
+import 'package:flutter_contacts/flutter_contacts.dart' hide ContactProperty;
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:progress_group/core/utils/helpers/app_time.dart';
@@ -273,7 +274,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
     if (u.propertyId != null && (u.propertyName ?? '').trim().isNotEmpty) {
       return [u.propertyName!.trim(), tail].where((e) => e.isNotEmpty).join(' ');
     }
-    final status = u.isWaitingList ? 'Waiting list' : 'Belum tentukan kavling';
+    final status = u.isWaitingList ? 'Waitinglist' : 'Belum tentukan kavling';
     return tail.isNotEmpty ? '$tail · $status' : status;
   }
 
@@ -503,6 +504,15 @@ class _ContactFormPageState extends State<ContactFormPage> {
     return sources.where((s) => seen.add(s.name)).toList();
   }
 
+  /// Daftar Channel Detail (type 2) hanya dipakai kalau di-fetch utk Sales Channel yang sedang
+  /// dipilih — InfoSourceBloc global, jadi isinya bisa sisa fetch tanpa sales_channel (mis. saat
+  /// form dibuka sebelum detail kontak termuat) yang di server jatuh ke daftar pameran. null =
+  /// belum ada / tidak cocok → onTap fetch ulang dgn channel sekarang.
+  List<InfoSource>? _source2ForCurrentChannel(InfoSourceState state) {
+    if (state.channelMap[2] != (selectedSource1Name ?? '')) return null;
+    return state.sourcesMap[2];
+  }
+
   
 
   void _applyPameranDate(List<PameranAktifEntity> list, DateTime fallbackNow) {
@@ -621,7 +631,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
       context.read<InfoSourceBloc>().add(const FetchInfoSourcesEvent(type: 1));
     }
 
-    if (context.read<InfoSourceBloc>().state.sourcesMap[2] == null) {
+    if (_source2ForCurrentChannel(context.read<InfoSourceBloc>().state) == null) {
       context.read<InfoSourceBloc>().add(FetchInfoSourcesEvent(type: 2, userId: selectedOwnerId, salesChannel: selectedSource1Name, all: widget.args.page == 1));
     }
 
@@ -1435,25 +1445,14 @@ class _ContactFormPageState extends State<ContactFormPage> {
 
   Future<void> _importFromContacts() async {
     AnalyticsService.logEvent('contact_form_import_from_contacts');
-    await fc.FlutterContacts.permissions.request(fc.PermissionType.read);
-    final granted = await fc.FlutterContacts.permissions.has(fc.PermissionType.read);
-    if (!granted) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Izin akses kontak diperlukan')),
-        );
-      }
-      return;
-    }
     try {
-      final contact = await fc.FlutterContacts.native.showPicker(
-        properties: {fc.ContactProperty.phone},
-      );
-      if (contact == null || !mounted) return;
+      final picked = defaultTargetPlatform == TargetPlatform.android
+          ? await ContactPickerService.pickPhone()
+          : await _pickContactIos();
+      if (picked == null || !mounted) return;
 
-      final name = contact.displayName ?? '';
-      final rawPhone = contact.phones.isNotEmpty ? contact.phones.first.number : '';
-      String phone = rawPhone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+      final name = picked.name;
+      String phone = picked.phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
       if (phone.startsWith('+62')) {
         phone = '62${phone.substring(3)}';
       } else if (phone.startsWith('08')) {
@@ -1471,6 +1470,31 @@ class _ContactFormPageState extends State<ContactFormPage> {
         );
       }
     }
+  }
+
+  /// Picker flutter_contacts tanpa izin cuma memberi id + nama, nomornya harus dibaca ulang
+  /// lewat [FlutterContacts.get] yang butuh izin kontak. Android tidak lewat sini (Google
+  /// Play membatasi READ_CONTACTS), lihat [ContactPickerService].
+  Future<PickedContact?> _pickContactIos() async {
+    final status = await FlutterContacts.permissions.request(PermissionType.read);
+    final granted = status == PermissionStatus.granted || status == PermissionStatus.limited;
+    if (!granted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Izin akses kontak diperlukan')),
+        );
+      }
+      return null;
+    }
+    final contactId = (await FlutterContacts.native.showPicker())?.id;
+    if (contactId == null) return null;
+
+    final full = await FlutterContacts.get(contactId, properties: ContactProperties.allProperties);
+    if (full == null) return null;
+    return (
+      name: full.displayName ?? '',
+      phone: full.phones.isNotEmpty ? full.phones.first.number : '',
+    );
   }
 
   Future<void> _handleSave() async {
@@ -2048,7 +2072,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
                           ),
                           
                           _buildUnitField(),
-                          if (_isVisitorWi(selectedStatusId))
+                          if (_statusGroup(selectedStatusId) == 'visit')
                             _buildFieldDown(
                               label: "Berapa kali datang",
                               value: vCountTC.text.isEmpty ? null : (vCountTC.text == '5' ? '>5' : vCountTC.text),
@@ -2138,7 +2162,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
                             },
                           ),
                           Builder(builder: (context) {
-                            final sources2 = context.watch<InfoSourceBloc>().state.sourcesMap[2];
+                            final sources2 = _source2ForCurrentChannel(context.watch<InfoSourceBloc>().state);
                             final noSalesChannelDetail = _isPameranSource1(selectedSource1Id) && sources2 != null && sources2.isEmpty;
                             return _buildFieldDown(
                             label: "Sales Channel Detail",
@@ -2151,8 +2175,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
                             onTap: () async {
                               AnalyticsService.logEvent('contact_form_select_info_source', parameters: {'field': 'sales_channel_detail'});
                               if (!_guardSalesChain([selectedOwnerId != null, selectLastTownshipId != null, selectedSource1Id != null && selectedSource1Id != 0], ['Owner', 'Project', 'Sales Channel'])) return;
-                              final sourceState = context.read<InfoSourceBloc>().state;
-                              final sources = sourceState.sourcesMap[2];
+                              final sources = _source2ForCurrentChannel(context.read<InfoSourceBloc>().state);
                               if (sources != null) {
                                 final sourceItems = _dedupeByName(sources).map((e) => OwnerDropdownItem(id: e.id, name: e.name)).toList();
                                 final result = await context.pushNamed(
@@ -2700,7 +2723,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
                         },
                       ),
                       Builder(builder: (context) {
-                        final sources2 = context.watch<InfoSourceBloc>().state.sourcesMap[2];
+                        final sources2 = _source2ForCurrentChannel(context.watch<InfoSourceBloc>().state);
                         final noSalesChannelDetail = sources2 != null && sources2.isEmpty;
                         return _buildFieldDown(
                         label: "Sales Channel Detail",
@@ -2713,8 +2736,7 @@ class _ContactFormPageState extends State<ContactFormPage> {
                         onTap: () async {
                           AnalyticsService.logEvent('contact_form_select_info_source', parameters: {'field': 'sales_channel_detail'});
                           if (!_guardSalesChain([selectedOwnerId != null, selectFirstTownshipId != null, selectedSource1Id != null && selectedSource1Id != 0], ['Owner', 'Project', 'Sales Channel'])) return;
-                          final sourceState = context.read<InfoSourceBloc>().state;
-                          final sources = sourceState.sourcesMap[2];
+                          final sources = _source2ForCurrentChannel(context.read<InfoSourceBloc>().state);
                           if (sources != null) {
                             final sourceItems = _dedupeByName(sources).map((e) => OwnerDropdownItem(id: e.id, name: e.name)).toList();
                             final result = await context.pushNamed(
@@ -3071,18 +3093,6 @@ class _ContactFormPageState extends State<ContactFormPage> {
       if (s.statusProspectId == id) return s.group;
     }
     return 'db';
-  }
-
-  
-  
-  bool _isVisitorWi(int? id) {
-    if (id == null) return false;
-    final st = context.read<ContactFormProspectStatusBloc>().state;
-    if (st.status != ProspectStatusEnum.loaded) return false;
-    for (final s in st.statuses) {
-      if (s.statusProspectId == id) return s.isVisitorWi;
-    }
-    return false;
   }
 
   

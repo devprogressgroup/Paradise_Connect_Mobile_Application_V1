@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:progress_group/core/constants/colors.dart';
+import 'package:progress_group/features/reserve-order/domain/usecases/get_property_virtual_account_usecase.dart';
 import '../../../../core/utils/helpers/error_message.dart';
 import '../../../../core/utils/widget/shimmer_loading.dart';
 import '../../../../core/utils/widget/unit_status_badge.dart';
 import '../../domain/entities/unit_detail.dart';
 import '../state/siteplan_bloc.dart';
+import 'unit_virtual_account_section.dart';
 
 /// Detail satu unit (informasi, spesifikasi, harga & simulasi pembayaran) — beda dari
 /// [SitePlanBlank] (yang menampilkan payload unit hasil decrypt dari WebView siteplan, sudah
@@ -23,6 +25,8 @@ Future<void> showUnitDetailSheet(
   required int companyId,
   required int productId,
   required int propertyId,
+  int? townshipId,
+  Map? params,
 }) {
   return showModalBottomSheet(
     context: context,
@@ -38,7 +42,9 @@ Future<void> showUnitDetailSheet(
         companyId: companyId,
         productId: productId,
         propertyId: propertyId,
+        townshipId: townshipId,
         scrollController: scrollController,
+        params: params,
       ),
     ),
   );
@@ -49,7 +55,13 @@ class UnitDetailPage extends StatefulWidget {
   final int companyId;
   final int productId;
   final int propertyId;
+
+  /// Township unit — untuk `GET /property/virtual-account`. null = section Virtual Account
+  /// disembunyikan (township tidak bisa ditentukan).
+  final int? townshipId;
   final ScrollController? scrollController;
+
+  final Map? params; // untuk debug, menampilkan payload dari siteplan bridge
 
   const UnitDetailPage({
     super.key,
@@ -57,7 +69,9 @@ class UnitDetailPage extends StatefulWidget {
     this.companyId = 0,
     this.productId = 0,
     this.propertyId = 0,
+    this.townshipId,
     this.scrollController,
+    this.params,
   });
 
   @override
@@ -71,14 +85,31 @@ class _UnitDetailPageState extends State<UnitDetailPage> {
   UnitDetail? _unit;
   String? _errorMessage;
 
-  bool _informasiExpanded = true;
   bool _spesifikasiExpanded = true;
   bool _hargaExpanded = true;
+
+  /// `GET /property/virtual-account` — null kalau township/company/property tidak lengkap
+  /// (company_id wajib, tanpa itu backend bisa 422 AMBIGUOUS_UNIT).
+  Future<VirtualAccountResult>? _virtualAccountFuture;
 
   @override
   void initState() {
     super.initState();
+    // Paralel dengan harga — VA (query DB lokal) tidak perlu menunggu vendor harga.
+    _loadVirtualAccount();
     _load();
+  }
+
+  void _loadVirtualAccount() {
+    final townshipId = widget.townshipId ?? 0;
+    if (townshipId <= 0 || widget.companyId <= 0 || widget.propertyId <= 0) return;
+    setState(() {
+      _virtualAccountFuture = context.read<GetPropertyVirtualAccountUseCase>()(
+        townshipId: townshipId,
+        companyId: widget.companyId,
+        propertyId: widget.propertyId,
+      );
+    });
   }
 
   Future<void> _load() async {
@@ -178,6 +209,11 @@ class _UnitDetailPageState extends State<UnitDetailPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // _buildInformasiUnit(unit),
+                    if (_virtualAccountFuture != null)
+                      UnitVirtualAccountSection(
+                        future: _virtualAccountFuture!,
+                        onRetry: _loadVirtualAccount,
+                      ),
                     _buildSpesifikasiUnit(unit),
                     _buildHargaSimulasi(unit),
                   ],
@@ -254,48 +290,6 @@ class _UnitDetailPageState extends State<UnitDetailPage> {
   // ---------------------------------------------------------------------
   // Informasi Unit
   // ---------------------------------------------------------------------
-  Widget _buildInformasiUnit(UnitDetail unit) {
-    final items = <_InfoItem>[
-      _InfoItem(Icons.qr_code_2_outlined, 'Blok Nomor', unit.blokUnit),
-      _InfoItem(Icons.home_outlined, 'Nama Unit', unit.productName),
-      _InfoItem(Icons.holiday_village_outlined, 'Nama Cluster', unit.clusterName),
-      _InfoItem(Icons.apartment_outlined, 'Proyek', unit.projectName),
-    ].where((e) => e.value != null && e.value!.isNotEmpty).toList();
-
-    if (items.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GestureDetector(
-          onTap: () => setState(() => _informasiExpanded = !_informasiExpanded),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Informasi Unit', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              Icon(
-                _informasiExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                color: const Color(greyShade600),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        AnimatedCrossFade(
-          firstCurve: Curves.easeOut,
-          secondCurve: Curves.easeOut,
-          sizeCurve: Curves.easeOut,
-          duration: const Duration(milliseconds: 200),
-          crossFadeState: _informasiExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-          firstChild: _twoColumnGrid(
-            items.map((e) => _infoCard(icon: e.icon, label: e.label, value: e.value!)).toList(),
-          ),
-          secondChild: const SizedBox.shrink(),
-        ),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
 
   Widget _twoColumnGrid(List<Widget> children) {
     return LayoutBuilder(
@@ -310,55 +304,6 @@ class _UnitDetailPageState extends State<UnitDetailPage> {
     );
   }
 
-  Widget _infoCard({required IconData icon, required String label, required String value}) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      height: 75,
-      decoration: BoxDecoration(
-        color: const Color(whiteColor),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: const Color(grey11Color),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 18, color: const Color(primaryColor)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(fontSize: 11, color: Color(greyShade600)),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                SizedBox(
-                  height: 34,
-                  child: Text(
-                    value,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, height: 1.3),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ---------------------------------------------------------------------
   // Spesifikasi Unit

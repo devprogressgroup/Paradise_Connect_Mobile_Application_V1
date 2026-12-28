@@ -94,6 +94,7 @@ class _SitePlanPageState extends State<SitePlanPage> with RouteAware {
   // (semua sudah di-json_encode satu-satu di sisi PHP, jadi escaping-nya valid JSON per-field,
   // meski pembungkusnya bukan JSON object literal). Sama persis dengan index_web.dart.
   Map<String, dynamic> _parseBridgeHtml(String html) {
+    print('[SitePlan][bridge] parseBridgeHtml: $html');
     String? extractJsonString(String key) {
       final match = RegExp('$key:\\s*"((?:[^"\\\\]|\\\\.)*)"').firstMatch(html);
       if (match == null) return null;
@@ -196,7 +197,18 @@ class _SitePlanPageState extends State<SitePlanPage> with RouteAware {
       companyId: companyId,
       productId: productId,
       propertyId: propertyId,
+      townshipId: toInt(params['township_id']) ?? _townshipIdFor(siteplanId, companyId),
+      params: params,
     ).whenComplete(() => _isUnitDetailSheetOpen = false);
+  }
+
+  /// Township siteplan yang unitnya diklik (relay pin tidak membawa township_id) — dari
+  /// `/property/siteplan-settings`; fallback site yang sedang dibuka.
+  int? _townshipIdFor(int siteplanId, int companyId) {
+    for (final s in _sites) {
+      if (s.siteplanId == siteplanId && s.companyId == companyId) return s.townshipId;
+    }
+    return _selectedSite?.townshipId;
   }
 
   void _initFromSites(List<ProjectSite> sites) {
@@ -217,6 +229,7 @@ class _SitePlanPageState extends State<SitePlanPage> with RouteAware {
       ..addJavaScriptChannel(
         'SiteplanBridge',
         onMessageReceived: (JavaScriptMessage message) {
+          print('[SitePlan][bridge] ${message.message}');
           web_debug.logDebugInfo('[SitePlan][bridge] ${message.message}');
 
           // Klik "Lihat Selengkapnya" versi BARU (vendor sudah diubah pakai fetch() alih-alih
