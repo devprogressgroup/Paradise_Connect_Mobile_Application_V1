@@ -35,6 +35,7 @@ import 'package:progress_group/features/contact/presentation/state/attachment/up
 import 'package:progress_group/features/contact/presentation/state/attachment/upload_attachment_state.dart';
 import 'package:progress_group/features/contact/domain/entities/attachment/upload_attachment_params.dart';
 import 'package:progress_group/features/contact/presentation/state/contact/contact_state.dart';
+import 'package:progress_group/features/contact/domain/entities/lost_reason/lost_reason_entity.dart';
 import 'package:progress_group/features/contact/presentation/state/lost_reason/lost_reason_block.dart';
 import 'package:progress_group/features/contact/presentation/state/lost_reason/lost_reason_event.dart';
 import 'package:progress_group/features/contact/presentation/state/lost_reason/lost_reason_state.dart';
@@ -43,6 +44,11 @@ import 'package:progress_group/features/contact/presentation/state/prospect_stat
 import 'package:progress_group/features/contact/presentation/state/prospect_status/prospect_status_state.dart';
 import 'package:progress_group/features/contact/presentation/state/contact/contact_bloc.dart';
 import 'package:progress_group/features/contact/presentation/state/contact/contact_event.dart';
+import 'package:progress_group/features/contact/presentation/state/attachment/attachment_cubit.dart';
+import 'package:progress_group/features/contact/presentation/state/attachment/attachment_state.dart';
+import 'package:progress_group/features/reserve-order/presentation/pages/create/reserve_order_navigation.dart';
+import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
+import 'package:progress_group/core/utils/widget/custom_snackbar.dart';
 
 import '../../../../../core/constants/colors.dart';
 import '../../../../../core/utils/helpers/app_time.dart';
@@ -118,6 +124,28 @@ class _ContactAddPageState extends State<ContactAddPage> {
   List<SelectedUnit> _selectedUnits = [];
   List<SelectedUnit> _allUnits = [];
   bool _unitsTouched = false;
+
+  // Lompat tahap (sama dengan form web): tanggal yang diisi untuk tahap yang dilewati, dan
+  // konfirmasi bahwa sisa tahap yang tetap kosong memang sengaja dilewati. Daftar tahapnya
+  // dari server (ProspectStatusEntity.skipStages); di-reset setiap ganti status.
+  final Map<String, DateTime> _skipDates = {};
+  bool _skipAck = false;
+
+  // Tanggal Reserve (tanggal saja) di form Reserved yang lanjut ke wizard Reserve Order — tidak
+  // disimpan ke kontak, hanya diteruskan ke "Tanggal Reserve" per unit di wizard RO.
+  DateTime? _reserveDate;
+
+  // Sales Channel kontak Walk-In — dari `is_walk_in` detail kontak (API), BUKAN dari pilihan
+  // Sales Channel di form. Walk-In: kartu lompat tahap & notice verifikasi Kasir tidak
+  // ditampilkan, dan lompatan tahap dianggap disengaja (skip_ack dikirim otomatis).
+  bool _isWalkIn = false;
+
+  // Status grup 'reserve' tersimpan → sedang memuat detail kontak untuk lanjut ke wizard
+  // Create Reserve Order. Selama true, listener ContactBloc di halaman ini tidak bereaksi.
+  bool _openingReserveOrder = false;
+  // Save terakhir mengirim `defer_status` (status grup reserve ditahan sampai approve Kasir) →
+  // sukses berarti lanjut ke wizard Create Reserve Order, bukan kembali ke Contact Detail.
+  bool _deferredToReserveOrder = false;
 
   File? selectedFile;
   Uint8List? selectedFileBytes;
@@ -275,6 +303,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
         
         
         selectedStatusId = data.statusProspectId;
+        _isWalkIn = data.isWalkIn ?? false;
 
         selectedBlockNo = params?.lastBlokNo ?? data.lastBlokNo;
         selectedProjectCategory = params?.lastProjectCategory ?? data.lastProjectCategory;
@@ -342,6 +371,14 @@ class _ContactAddPageState extends State<ContactAddPage> {
         selectedTypeName = data.attachmentTypeName;
         descTC.text = data.attachmentNote;
         existingImageUrl = data.attachmentUrl;
+      });
+    } else if (widget.args.page == 5 && widget.args.initialAttachmentTypeId != null) {
+      // Dibuka dari salah satu baris dokumen wajib Reserve Order — Attachment Type sudah pasti,
+      // langsung di-preset (dropdown-nya ikut dikunci, lihat `locked` di widget Attachment Type).
+      setState(() {
+        selectedTypeId = widget.args.initialAttachmentTypeId;
+        selectedTypeName =
+            widget.args.initialAttachmentTypeName ?? selectedTypeName;
       });
     }
 
@@ -666,6 +703,8 @@ class _ContactAddPageState extends State<ContactAddPage> {
 
       final params = UploadAttachmentParams(
         contactId: contactId,
+        reserveOrderId: widget.args.reserveOrderId,
+        reserveOrderTtsId: widget.args.reserveOrderTtsId,
         attachmentTypeId: selectedTypeId!,
         attachmentNote: descTC.text.isEmpty ? null : descTC.text,
         file: finalFile,
@@ -713,6 +752,8 @@ class _ContactAddPageState extends State<ContactAddPage> {
 
     final params = UploadAttachmentParams(
       contactId: contactId,
+      reserveOrderId: widget.args.reserveOrderId,
+      postToMessage: widget.args.postToReserveOrderMessage,
       attachmentTypeId: selectedTypeId!,
       attachmentNote: descTC.text.isEmpty ? null : descTC.text,
       filesBytesList: compressedBytes,
@@ -747,14 +788,70 @@ class _ContactAddPageState extends State<ContactAddPage> {
   Future<void> _submitUpdateStatus(BuildContext context) async {
 
     final contact = widget.args.dataContact;
-    
+
+    // Tanggal Reserve wajib (diteruskan ke "Tanggal Reserve" wizard RO yang juga wajib).
+    if (_willDeferToReserveOrder() && _reserveDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tanggal Reserve wajib diisi.')),
+      );
+      return;
+    }
+
+    // Lompat tahap: tahap yang tetap kosong wajib dikonfirmasi (aturan sama dengan form web).
+    if (!_isWalkIn && _remainingSkipStages().isNotEmpty && !_skipAck) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Centang konfirmasi lompat tahap, atau isi tanggal tahap yang dilewati.')),
+      );
+      return;
+    }
+
+    final group = _currentStatusGroup();
+
+    if (!_validateJumlahDatang()) return;
+
+    // Form Lost tidak punya field Project & Produk/Unit.
+    if (group != 'lost' && !_validateProjectUnit()) return;
+
+    // Name SP wajib di form yang menampilkannya (SP & Reserved).
+    if ((group == 'sp' || group == 'reserve') && nameSPTC.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Name SP wajib diisi.')),
+      );
+      return;
+    }
+
+    // "Berapa kali appt" (form Appt) wajib ada nilainya — 0 tetap sah dan ikut dikirim.
+    if (group == 'appt' && volumeTC.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Berapa kali appt wajib diisi.')),
+      );
+      return;
+    }
+
+    // Form Lost: Lost Reason (default data pertama) & Lost Reason Note wajib.
+    final lostReason = group == 'lost'
+        ? _effectiveLostReason(context.read<LostReasonBloc>().state)
+        : null;
+    if (group == 'lost') {
+      final message = lostReason == null
+          ? 'Lost Reason wajib dipilih.'
+          : lostReasonNoteTC.text.trim().isEmpty
+              ? 'Lost Reason Note wajib diisi.'
+              : null;
+      if (message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+    }
+
     final editParams = widget.args.createContactParams;
 
-    
-    
-    
-    final group = _currentStatusGroup();
-    final d = _buildMilestoneDates(group, contact);
+    // Status grup reserve: status & tanggal tahapnya TIDAK dikirim sekarang — berubah setelah
+    // Reserve Order di-approve Kasir. Field lain tetap disimpan, lalu lanjut ke wizard RO.
+    final defer = _willDeferToReserveOrder();
+    _deferredToReserveOrder = defer;
+
+    final d = defer ? const <String, String?>{} : _buildMilestoneDates(group, contact);
     final firstApptDate    = d['firstApptDate'];
     final lastApptDate     = d['lastApptDate'];
     final firstReserveDate = d['firstReserveDate'];
@@ -808,7 +905,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
       units: _unitsTouched ? _selectedUnits.map((u) => u.toApiJson()).toList() : null,
       volumePlan: volumeTC.text.isNotEmpty ? volumeTC.text : null,
       visitCount: _parseVisitCount(jmlDatang),
-      lostReasonId: selectedLostReasonId,
+      lostReasonId: group == 'lost' ? lostReason?.lostReasonId : selectedLostReasonId,
       nameSP: nameSPTC.text.isNotEmpty ? nameSPTC.text : null,
       lostReasonNote: lostReasonNoteTC.text.isNotEmpty ? lostReasonNoteTC.text : null,
 
@@ -824,10 +921,14 @@ class _ContactAddPageState extends State<ContactAddPage> {
       lastSPDate: lastSPDate,
       lastVisitDate: lastVisitDate,
       lostDate: lostDate,
+
+      skipAck: _remainingSkipStages().isNotEmpty ? (_isWalkIn || _skipAck) : null,
+      skipDates: _skipDatesPayload(),
+      deferStatus: defer ? true : null,
     );
 
-    
-    
+
+
     
 
     
@@ -859,6 +960,28 @@ class _ContactAddPageState extends State<ContactAddPage> {
     SalesbookSyncService.syncContact(contact.contactId!);
   }
 
+  // "Berapa kali datang" (status form Visit) wajib ada nilainya — 0 tetap sah dan ikut dikirim.
+  bool _validateJumlahDatang() {
+    if (!_currentIsVisitFormStatus() || jmlDatang.trim().isNotEmpty) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Berapa kali datang wajib diisi.')),
+    );
+    return false;
+  }
+
+  // Project & Produk/Unit wajib di form Update Status / Visit (kecuali form Lost).
+  bool _validateProjectUnit() {
+    String? message;
+    if ((selectedProject ?? '').trim().isEmpty) {
+      message = 'Project wajib dipilih.';
+    } else if (_selectedUnits.isEmpty) {
+      message = 'Produk/Unit wajib dipilih.';
+    }
+    if (message == null) return true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    return false;
+  }
+
   Future<void> _submitVisit(BuildContext context) async {
     if (selectedStatusId == null) {
       ScaffoldMessenger.of(
@@ -866,6 +989,9 @@ class _ContactAddPageState extends State<ContactAddPage> {
       ).showSnackBar(SnackBar(content: Text('Status wajib dipilih')));
       return;
     }
+
+    if (!_validateJumlahDatang()) return;
+    if (!_validateProjectUnit()) return;
 
     final contact = widget.args.dataContact;
     final editParams = widget.args.createContactParams;
@@ -1009,9 +1135,13 @@ class _ContactAddPageState extends State<ContactAddPage> {
         ),
         BlocListener<ContactBloc, ContactState>(
           listener: (ctx, state) {
+            if (_openingReserveOrder) return;
             if (state.status == ContactStatus.updateSuccess) {
               final needsVisitActivity = widget.args.page == 4 || _isVisitGroup(selectedStatusId);
-              if (!needsVisitActivity) {
+              final contactId = widget.args.dataContact?.contactId;
+              if (_deferredToReserveOrder && contactId != null) {
+                _openReserveOrderAfterUpdate(contactId);
+              } else if (!needsVisitActivity) {
                 context.pop(0);
               } else {
                 _contactUpdateDone = true;
@@ -1024,6 +1154,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
                 selectedProject = data.projectName ?? data.firstProject;
                 
                 selectedStatusId = data.statusProspectId;
+                _isWalkIn = data.isWalkIn ?? false;
                 final statusState = context.read<ContactFormProspectStatusBloc>().state;
                 if (statusState.status == ProspectStatusEnum.loaded) {
                   for (final s in statusState.statuses) {
@@ -1198,6 +1329,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
         _fieldStatusProspect(),
         SizedBox(height: 12),
         _fieldDate(),
+        _fieldSkippedStages(),
         SizedBox(height: 12),
         if (_currentIsVisitFormStatus()) _fieldJumlahDatang(),
         SizedBox(height: 12),
@@ -1218,6 +1350,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
         _fieldStatusProspect(),
         SizedBox(height: 12),
         _fieldDate(),
+        _fieldSkippedStages(),
         SizedBox(height: 12),
         _fieldProject(),
         SizedBox(height: 12),
@@ -1237,7 +1370,11 @@ class _ContactAddPageState extends State<ContactAddPage> {
       children: [
         _fieldStatusProspect(),
         SizedBox(height: 12),
-        _fieldDate(),
+        if (!_willDeferToReserveOrder())
+          _fieldDate()
+        else
+          _fieldReserveDate(),
+        _fieldSkippedStages(),
         SizedBox(height: 12),
         _fieldProject(),
         SizedBox(height: 12),
@@ -1296,14 +1433,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Name SP",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
-        ),
+        _requiredLabel("Name SP"),
         SizedBox(height: 6),
         TextField(
           maxLines: 1,
@@ -1351,6 +1481,65 @@ class _ContactAddPageState extends State<ContactAddPage> {
 
   
   bool _isVisitGroup(int? id) => _resolveStatusGroup(context.read<ContactFormProspectStatusBloc>().state, id) == 'visit';
+
+  // Grup 'reserve' (10A/10B/30/31/32) = status yang boleh dibuatkan Reserve Order.
+  bool _isReserveGroup(int? id) => _resolveStatusGroup(context.read<ContactFormProspectStatusBloc>().state, id) == 'reserve';
+
+  // Status grup 'reserve' di form Update Status TIDAK langsung diterapkan: Save menyimpan field
+  // lain lalu membuka wizard Create Reserve Order; status kontak baru berubah setelah RO-nya
+  // di-approve Kasir (server). Tanpa akses Create RO → perilaku lama (status langsung berubah).
+  bool _willDeferToReserveOrder() =>
+      widget.args.page == 6 &&
+      _isReserveGroup(selectedStatusId) &&
+      PermissionsHelper.canCreateReserveOrder &&
+      widget.args.dataContact?.contactId != null;
+
+  // Pengganti field "Tanggal ..." untuk status grup reserve: tanggalnya ikut verifikasi Kasir.
+  
+
+  // Field lain sudah tersimpan (status ditahan) → tutup halaman ini lalu langsung buka wizard Create
+  // Reserve Order (Back dari wizard kembali ke Contact Detail). Detail & attachment
+  // dimuat ulang dulu supaya wizard terisi data terbaru — pola sama dengan halaman pilih Contact RO.
+  Future<void> _openReserveOrderAfterUpdate(int contactId) async {
+    setState(() => _openingReserveOrder = true);
+    final contactBloc = context.read<ContactBloc>();
+    final attachmentCubit = context.read<AttachmentCubit>();
+
+    contactBloc.add(FetchContactDetailEvent(contactId));
+    final state = await contactBloc.stream.firstWhere(
+      (s) => s.status == ContactStatus.detailLoaded || s.status == ContactStatus.error,
+    );
+    if (!mounted) return;
+
+    final detail = state.contactDetail;
+    if (state.status != ContactStatus.detailLoaded || detail == null) {
+      // Data form sudah tersimpan; hanya wizard-nya yang gagal dibuka → kembali seperti biasa.
+      showSnackbar(context, 'Data tersimpan, tapi gagal membuka Reserve Order. Buka lagi Update Status Prospect untuk mencoba.', isError: true);
+      context.pop(0);
+      return;
+    }
+
+    await attachmentCubit.fetch(contactId, detail.dealId);
+    if (!mounted) return;
+    final attachmentState = attachmentCubit.state;
+    final reserveDate = _reserveDate;
+    final reserveNote = descTC.text.trim();
+
+    // Halaman ini rute go_router ('addContact') — JANGAN diganti dengan Navigator.pushReplacement:
+    // go_router tidak tahu halamannya sudah dibuang, sehingga saat wizard memanggil
+    // context.pushNamed (mis. "Pilih Project") halaman Update Status ini dibangun ulang dan muncul
+    // di atas wizard. Tutup dulu lewat go_router, lalu buka wizard di Navigator yang sama
+    // (Back dari wizard tetap kembali ke Contact Detail).
+    final navigator = Navigator.of(context);
+    context.pop(0);
+    navigateToCreateReserveOrder(
+      navigator.context,
+      contact: detail,
+      attachments: attachmentState is AttachmentLoaded ? attachmentState.data : const [],
+      reserveDate: reserveDate,
+      reserveNote: reserveNote,
+    );
+  }
 
   
   
@@ -1456,14 +1645,9 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        _requiredLabel(
           _currentStatusGroup() == 'appt' ? "Berapa kali appt" :
           _currentStatusGroup() == 'reserve' ? "Reserved Volume" : "Volume",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
         ),
         SizedBox(height: 6),
         GestureDetector(
@@ -1547,7 +1731,8 @@ class _ContactAddPageState extends State<ContactAddPage> {
 
             final isContactLoading = contactState.status == ContactStatus.creating;
             final isVisitLoading = visitState is VisitLoading;
-            final isLoading = isVisitFlow ? (isVisitLoading || isContactLoading) : isContactLoading;
+            final isLoading = _openingReserveOrder ||
+                (isVisitFlow ? (isVisitLoading || isContactLoading) : isContactLoading);
 
             return customButton(
               isLoading ? null : () {
@@ -1568,14 +1753,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Lost Reaseon Note",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
-        ),
+        _requiredLabel("Lost Reason Note"),
         SizedBox(height: 6),
         TextField(
           maxLines: 4,
@@ -1585,7 +1763,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
           onTapOutside: (event) => lostReasonNoteFN.unfocus(),
           textInputAction: TextInputAction.newline,
           decoration: InputDecoration(
-            hintText: "Lost Reaseon Note....",
+            hintText: "Lost Reason Note...",
             hintStyle: TextStyle(color: Color(grey2Color), fontSize: 14),
             contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             border: OutlineInputBorder(
@@ -1658,14 +1836,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Tanggal ${displayStatus(selectedStatusName)}",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
-        ),
+        _requiredLabel("Tanggal ${displayStatus(selectedStatusName)}"),
         SizedBox(height: 6),
         GestureDetector(
           onTap: () => pickDateTime(context),
@@ -1701,18 +1872,291 @@ class _ContactAddPageState extends State<ContactAddPage> {
     );
   }
 
-  Widget _fieldStatusProspect() {
+  // Tahap yang dilewati bila kontak dipindah ke status terpilih (dihitung server per kontak).
+  List<ProspectSkipStage> _currentSkipStages() {
+    final st = context.read<ContactFormProspectStatusBloc>().state;
+    if (st.status != ProspectStatusEnum.loaded) return const [];
+    for (final s in st.statuses) {
+      if (s.statusProspectId == selectedStatusId) return s.skipStages;
+    }
+    return const [];
+  }
+
+  // Tahap dilewati yang TETAP kosong (belum diisi tanggalnya) → inilah yang perlu dikonfirmasi.
+  List<ProspectSkipStage> _remainingSkipStages() =>
+      _currentSkipStages().where((s) => !_skipDates.containsKey(s.key)).toList();
+
+  Map<String, String>? _skipDatesPayload() {
+    final keys = _currentSkipStages().map((s) => s.key).toSet();
+    final out = <String, String>{
+      for (final e in _skipDates.entries)
+        if (keys.contains(e.key)) e.key: DateFormat('yyyy-MM-dd HH:mm:ss').format(e.value),
+    };
+    return out.isEmpty ? null : out;
+  }
+
+  Future<void> _pickSkipDate(String stageKey) async {
+    AnalyticsService.logEvent('contact_add_pick_skip_date');
+    final initial = _skipDates[stageKey] ?? selectedDate ?? AppTime.now();
+
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initial.hour, minute: initial.minute),
+    );
+    if (time == null || !mounted) return;
+
+    setState(() {
+      _skipDates[stageKey] = DateTime(date.year, date.month, date.day, time.hour, time.minute, 0);
+    });
+  }
+
+  // Kartu LOMPAT TAHAP — padanan kotak "Konsumen memang langsung ke ..." di form web. Tanggal
+  // tahap yang dilewati boleh diisi (opsional); yang tetap kosong wajib dikonfirmasi.
+  Widget _fieldSkippedStages() {
+    final stages = _currentSkipStages();
+    if (stages.isEmpty || _isWalkIn) return const SizedBox.shrink();
+
+    final remaining = _remainingSkipStages();
+    final target = selectedStatusName.contains('-')
+        ? selectedStatusName.split('-').last.trim()
+        : selectedStatusName;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        width: double.infinity,
+
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < stages.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              _skipDateField(stages[i]),
+            ],
+            if (remaining.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  AnalyticsService.logEvent('contact_add_toggle_skip_ack');
+                  setState(() => _skipAck = !_skipAck);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _skipAck
+                        ? Color(primaryColor).withValues(alpha: 0.1)
+                        : Color(whiteColor),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _skipAck ? Color(primaryColor) : Color(grey7Color),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: Checkbox(
+                          value: _skipAck,
+                          activeColor: Color(primaryColor),
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                          onChanged: (val) {
+                            AnalyticsService.logEvent('contact_add_toggle_skip_ack');
+                            setState(() => _skipAck = val ?? false);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  const TextSpan(text: "Ya, konsumen ini memang langsung ke tahap "),
+                                  TextSpan(text: target, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  const TextSpan(text: ". Tahap "),
+                                  TextSpan(
+                                    text: _joinIndo(remaining.map((s) => s.label).toList()),
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                  const TextSpan(text: " dilewati, jadi tanggalnya dibiarkan kosong."),
+                                ],
+                              ),
+                              style: TextStyle(fontSize: 12, color: Color(blackColor)),
+                            ),
+                           
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Label field wajib: teks + tanda * merah (field opsional tetap pakai label biasa tanpa *).
+  Widget _requiredLabel(String text) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text),
+          const TextSpan(text: ' *', style: TextStyle(color: Color(redColor))),
+        ],
+      ),
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.bold,
+        color: Color(grey2Color),
+      ),
+    );
+  }
+
+  // Field "Tanggal Reserve" (form Reserved yang lanjut ke wizard RO) — tanggal saja, tidak boleh
+  // ke depan, rentang sama dengan field Tanggal Reserve di wizard RO supaya nilainya valid di sana.
+  Widget _fieldReserveDate() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _requiredLabel("Tanggal Reserve"),
+        SizedBox(height: 6),
+        GestureDetector(
+          onTap: _pickReserveDate,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Color(grey7Color)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _reserveDate != null
+                      ? DateFormat('dd/MM/yyyy').format(_reserveDate!)
+                      : 'Pilih tanggal',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: _reserveDate != null ? FontWeight.bold : FontWeight.normal,
+                    color: _reserveDate != null ? Color(blackColor) : Color(grey2Color),
+                  ),
+                ),
+                Icon(
+                  Icons.calendar_today,
+                  color: Color(primaryColor),
+                  size: 16,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickReserveDate() async {
+    AnalyticsService.logEvent('contact_add_pick_reserve_date');
+    final now = AppTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _reserveDate ?? today,
+      firstDate: DateTime(now.year - 1),
+      lastDate: today,
+      helpText: 'Tanggal Reserve',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _reserveDate = picked);
+  }
+
+  // Gabung daftar jadi kalimat natural: "A", "A dan B", "A, B dan C".
+  String _joinIndo(List<String> items) {
+    if (items.length <= 1) return items.join();
+    return '${items.sublist(0, items.length - 1).join(', ')} dan ${items.last}';
+  }
+
+  // Desain sama dengan _fieldDate (Tanggal Reserved): label di atas, kotak tanggal di bawah.
+  Widget _skipDateField(ProspectSkipStage stage) {
+    final picked = _skipDates[stage.key];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Tanpa tanda * = opsional (field wajib ditandai * lewat _requiredLabel).
         Text(
-          "Status Prospect",
+          "Tanggal ${stage.label}",
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
             color: Color(grey2Color),
           ),
         ),
+        SizedBox(height: 6),
+        GestureDetector(
+          onTap: () => _pickSkipDate(stage.key),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Color(grey7Color)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    picked != null ? DateHelper.formatDateTimeShort(picked) : "Pilih tanggal",
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: picked != null ? FontWeight.bold : FontWeight.normal,
+                      color: picked != null ? Color(blackColor) : Color(grey2Color),
+                    ),
+                  ),
+                ),
+                if (picked != null)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _skipDates.remove(stage.key)),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Icon(Icons.close, color: Color(grey2Color), size: 16),
+                    ),
+                  ),
+                Icon(
+                  Icons.calendar_today,
+                  color: Color(primaryColor),
+                  size: 16,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _fieldStatusProspect() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _requiredLabel("Status Prospect"),
         SizedBox(height: 6),
         GestureDetector(
           onTap: () async {
@@ -1757,6 +2201,10 @@ class _ContactAddPageState extends State<ContactAddPage> {
                     );
                 if (picked != null) {
                   setState(() {
+                    if (picked.statusProspectId != selectedStatusId) {
+                      _skipDates.clear();
+                      _skipAck = false;
+                    }
                     selectedStatusId = picked.statusProspectId;
                     selectedStatusName = picked.statusProspectName;
                   });
@@ -1804,18 +2252,22 @@ class _ContactAddPageState extends State<ContactAddPage> {
     );
   }
 
+  // Lost Reason yang dipakai form Lost: pilihan sales, atau data pertama kalau belum ada pilihan.
+  // Sengaja tidak mengubah selectedLostReasonId — field itu ikut terkirim di semua status, jadi
+  // default ini hanya berlaku saat statusnya Lost (lihat _submitUpdateStatus).
+  LostReasonEntity? _effectiveLostReason(LostReasonState state) {
+    if (state.status != LostReasonStatus.loaded || state.reasons.isEmpty) return null;
+    for (final r in state.reasons) {
+      if (r.lostReasonId == selectedLostReasonId) return r;
+    }
+    return state.reasons.first;
+  }
+
   Widget _fieldLostReason() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Lost Reason",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
-        ),
+        _requiredLabel("Lost Reason"),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: () async {
@@ -1837,7 +2289,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
                 extra: ContactDropdownArgs(
                   title: 'Pilih Lost Reason',
                   items: items,
-                  selectedId: selectedLostReasonId,
+                  selectedId: _effectiveLostReason(state)?.lostReasonId,
                 ),
               );
 
@@ -1873,16 +2325,21 @@ class _ContactAddPageState extends State<ContactAddPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    selectedLostReasonName ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: selectedLostReasonName == null
-                          ? Color(grey2Color)
-                          : Color(blackColor),
-                    ),
+                  child: BlocBuilder<LostReasonBloc, LostReasonState>(
+                    builder: (context, state) {
+                      final reason = _effectiveLostReason(state);
+                      return Text(
+                        reason?.lostReasonName ?? 'Pilih Lost Reason',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: reason == null
+                              ? Color(grey2Color)
+                              : Color(blackColor),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 const Icon(Icons.arrow_drop_down, size: 28),
@@ -1925,7 +2382,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     if (u.propertyId != null && (u.propertyName ?? '').trim().isNotEmpty) {
       return [u.propertyName!.trim(), tail].where((e) => e.isNotEmpty).join(' ');
     }
-    final status = u.isWaitingList ? 'Waiting list' : 'Belum tentukan kavling';
+    final status = u.isWaitingList ? 'Waitinglist' : 'Belum tentukan kavling';
     return tail.isNotEmpty ? '$tail · $status' : status;
   }
 
@@ -1960,10 +2417,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Produk/Unit",
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(grey2Color)),
-        ),
+        _requiredLabel("Produk/Unit"),
         SizedBox(height: 6),
         GestureDetector(
           onTap: _openUnitPicker,
@@ -2008,14 +2462,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Project",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
-        ),
+        _requiredLabel("Project"),
         SizedBox(height: 6),
         GestureDetector(
           onTap: () async {
@@ -2095,14 +2542,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Berapa kali datang",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(grey2Color),
-          ),
-        ),
+        _requiredLabel("Berapa kali datang"),
         SizedBox(height: 6),
         GestureDetector(
           onTap: () async {
@@ -2407,8 +2847,14 @@ class _ContactAddPageState extends State<ContactAddPage> {
             SizedBox(height: 6),
             BlocBuilder<AttachmentTypeBloc, AttachmentTypeState>(
               builder: (context, state) {
+                // Dari Reserve Order (baris dokumen wajib sudah menentukan tipenya) — dropdown
+                // dikunci supaya upload-nya tidak melenceng dari slot dokumen yang di-tap.
+                final locked = widget.args.reserveOrderId != null &&
+                    widget.args.initialAttachmentTypeId != null;
                 return GestureDetector(
-                  onTap: () async {
+                  onTap: locked
+                      ? null
+                      : () async {
                     AnalyticsService.logEvent('contact_add_select_attachment_type');
                     if (state is AttachmentTypeLoaded) {
                       final items = state.data
@@ -2446,6 +2892,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
                     width: double.infinity,
                     height: 40,
                     decoration: BoxDecoration(
+                      color: locked ? Color(grey9Color) : null,
                       border: Border.all(color: Color(grey8Color)),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -2468,7 +2915,9 @@ class _ContactAddPageState extends State<ContactAddPage> {
                             ),
                           ),
                         ),
-                        if (state is AttachmentTypeLoading)
+                        if (locked)
+                          Icon(Icons.lock_outline, size: 18, color: Color(grey2Color))
+                        else if (state is AttachmentTypeLoading)
                           SizedBox(
                             width: 20,
                             height: 20,

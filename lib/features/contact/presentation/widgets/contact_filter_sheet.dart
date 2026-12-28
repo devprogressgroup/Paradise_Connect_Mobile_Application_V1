@@ -29,6 +29,8 @@ class ContactFilterSheet extends StatefulWidget {
   final Map<String, Set<int>> initialChecks;
   final Map<String, DateRangeValue?> initialDates;
   final String? initialProject;
+  final bool showDateSection;
+  final String dataSectionTitle;
 
   const ContactFilterSheet({
     super.key,
@@ -37,6 +39,8 @@ class ContactFilterSheet extends StatefulWidget {
     required this.initialChecks,
     required this.initialDates,
     required this.initialProject,
+    this.showDateSection = true,
+    this.dataSectionTitle = 'Data Kontak',
   });
 
   @override
@@ -124,7 +128,18 @@ class _ContactFilterSheetState extends State<ContactFilterSheet> {
     });
   }
 
+  /// Reset di header cuma bersihkan draft ("Terapkan" tetap harus dipencet buat kirim ke server)
+  /// — kalau sheet ditutup lewat X/swipe-down setelah Reset (bukan Terapkan), hasil reset itu
+  /// hilang begitu saja dan caller tidak pernah tahu (list di belakang tetap pakai filter lama).
+  /// Reset harus langsung berlaku: bersihkan draft LALU tutup sheet sambil kirim hasil kosongnya,
+  /// persis seperti user pencet Terapkan sesaat setelah Reset.
+  void _resetAndApply() {
+    _resetStaged();
+    Navigator.pop(context, _buildResult());
+  }
+
   ContactFilterResult _buildResult() => ContactFilterResult(
+    checks: {for (final e in _stagedChecks.entries) e.key: {...e.value}},
     statusIds: _stagedChecks['status'] ?? const {},
     channelIds: _stagedChecks['channel'] ?? const {},
     channelDetailIds: _stagedChecks['channelDetail'] ?? const {},
@@ -200,7 +215,7 @@ class _ContactFilterSheetState extends State<ContactFilterSheet> {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: activeCount > 0 ? _resetStaged : null,
+                  onPressed: activeCount > 0 ? _resetAndApply : null,
                   style: TextButton.styleFrom(
                     foregroundColor: Color(primaryColor),
                     disabledForegroundColor: Color(grey7Color),
@@ -295,9 +310,9 @@ class _ContactFilterSheetState extends State<ContactFilterSheet> {
     ];
 
     return [
-      _sectionCard('Data Kontak', dataKontak),
+      _sectionCard(widget.dataSectionTitle, dataKontak),
       if (sales.isNotEmpty) _sectionCard('Sales', sales),
-      _sectionCard('Tanggal', tanggal),
+      if (widget.showDateSection) _sectionCard('Tanggal', tanggal),
       const SizedBox(height: 8),
     ];
   }
@@ -306,6 +321,10 @@ class _ContactFilterSheetState extends State<ContactFilterSheet> {
     switch (key) {
       case 'status':
         return Icons.flag_rounded;
+      case 'progressAkad':
+        return Icons.trending_up_rounded;
+      case 'approval':
+        return Icons.fact_check_rounded;
       case 'channel':
         return Icons.hub_rounded;
       case 'channelDetail':
@@ -349,6 +368,7 @@ class _ContactFilterSheetState extends State<ContactFilterSheet> {
   IconData _sectionIcon(String section) {
     switch (section) {
       case 'Data Kontak':
+      case 'Data Reserve':
         return Icons.contact_page_rounded;
       case 'Sales':
         return Icons.groups_rounded;
@@ -934,6 +954,18 @@ class _PaginatedGroupBodyState extends State<_PaginatedGroupBody> {
                 Icon(Icons.error_outline_rounded, size: 22, color: Color(grey7Color)),
                 const SizedBox(height: 6),
                 Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Color(grey5Color), fontSize: 12)),
+                if (widget.group.retryable) ...[
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: () => _loadPage(1),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Color(primaryColor),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Coba lagi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
+                ],
               ],
             ),
           )

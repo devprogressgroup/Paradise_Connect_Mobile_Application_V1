@@ -40,6 +40,7 @@ class SiteplanRemoteDataSourceImpl implements SiteplanRemoteDataSource {
     // otomatis bungkus request ke /px (AES) + sisipkan Bearer token user login, backend
     // menerimanya lewat middleware thirdparty.apikey_or_jwt (lihat docs/property-pricing-
     // auth-apikey-or-jwt.md di repo Paradise-Connect-1.0).
+    print('[SitePlan][remote] getPropertyPricing: siteplanId=$siteplanId, companyId=$companyId, productId=$productId, propertyId=$propertyId');
     try {
       final response = await dio.post(
         '/property-pricing',
