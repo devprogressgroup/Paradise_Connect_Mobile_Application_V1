@@ -14,7 +14,7 @@ class FeedSearchState {
   final List<FeedPostEntity> items;
   /// Kartu Wall of Fame yang cocok dengan kata kunci (tab Semua saja).
   final List<FameListCardEntity> fame;
-  /// Orang yang cocok (tab Orang saja).
+  /// Orang yang cocok (tab Semua dan tab Orang).
   final List<FeedSearchPersonEntity> people;
   final String? errorMessage;
 
@@ -31,7 +31,7 @@ class FeedSearchState {
   /// Hasil kosong untuk tab aktif (dipakai saat kata kunci kosong atau tab berganti).
   bool get isEmptyResult => tab == FeedSearchTab.people
       ? people.isEmpty
-      : items.isEmpty && fame.isEmpty;
+      : items.isEmpty && fame.isEmpty && people.isEmpty;
 }
 
 /// State halaman pencarian Marketing Feed. Tab: Semua, Postingan, Orang.
@@ -88,6 +88,7 @@ class FeedSearchCubit extends Cubit<FeedSearchState> {
           tab: activeTab,
           items: page.items,
           fame: page.fame,
+          people: page.people,
         ),
       ),
     );

@@ -132,6 +132,22 @@ class _FeedSearchPageState extends State<FeedSearchPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        if (state.people.isNotEmpty) ...[
+          const Text(
+            'Orang',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(grey2Color),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final person in state.people) ...[
+            _PersonTile(person: person),
+            const Divider(height: 1, color: Color(grey10Color)),
+          ],
+          const SizedBox(height: 8),
+        ],
         if (state.fame.isNotEmpty) ...[
           const Text(
             'Wall of Fame',

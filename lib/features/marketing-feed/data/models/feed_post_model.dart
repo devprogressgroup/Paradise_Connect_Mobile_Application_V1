@@ -4,6 +4,7 @@ import 'package:progress_group/features/marketing-feed/data/models/feed_author_m
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_comment_model.dart';
 import 'package:progress_group/features/marketing-feed/data/models/feed_list_model.dart';
+import 'package:progress_group/features/marketing-feed/data/models/feed_search_model.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_list_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_post_entity.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_report_entity.dart';
@@ -347,6 +348,7 @@ class FeedPageModel extends FeedPageEntity {
     super.pinned,
     required super.items,
     super.fame,
+    super.people,
     super.currentPage,
     super.perPage,
     super.total,
@@ -392,11 +394,18 @@ class FeedPageModel extends FeedPageEntity {
           .toList(),
     }).items.map((i) => i.fame).whereType<FameListCardEntity>().toList();
 
+    // Orang yang cocok (key "people", hanya tab Semua pencarian).
+    final people = (json['people'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => FeedSearchPersonModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+
     return FeedPageModel(
       home: home,
       pinned: pinned,
       items: items,
       fame: fame,
+      people: people,
       currentPage: currentPage,
       perPage: perPage,
       total: total,

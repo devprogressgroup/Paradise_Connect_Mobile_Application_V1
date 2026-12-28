@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
 import 'package:progress_group/features/marketing-feed/domain/entities/feed_audience_entity.dart';
+import 'package:progress_group/features/marketing-feed/domain/entities/feed_search_entity.dart';
 import 'home_ref_entity.dart';
 import 'feed_list_entity.dart';
 import 'feed_report_entity.dart';
@@ -377,6 +378,8 @@ class FeedPageEntity extends Equatable {
   final List<FeedPostEntity> items;
   /// Kartu Wall of Fame yang cocok dengan pencarian (hanya terisi dari pencarian).
   final List<FameListCardEntity> fame;
+  /// Orang yang cocok dengan pencarian (tab Semua saja; maks. 20, halaman pertama).
+  final List<FeedSearchPersonEntity> people;
   final int currentPage;
   final int perPage;
   final int total;
@@ -387,6 +390,7 @@ class FeedPageEntity extends Equatable {
     this.pinned = const [],
     required this.items,
     this.fame = const [],
+    this.people = const [],
     this.currentPage = 1,
     this.perPage = 10,
     this.total = 0,
@@ -402,6 +406,7 @@ class FeedPageEntity extends Equatable {
     pinned,
     items,
     fame,
+    people,
     currentPage,
     perPage,
     total,
