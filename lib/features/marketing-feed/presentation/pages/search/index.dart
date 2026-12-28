@@ -148,9 +148,9 @@ class _FeedSearchPageState extends State<FeedSearchPage> {
           ],
           const SizedBox(height: 8),
         ],
-        if (state.fame.isNotEmpty) ...[
+        if (state.fame.isNotEmpty || state.items.isNotEmpty) ...[
           const Text(
-            'Wall of Fame',
+            'Postingan',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -158,10 +158,10 @@ class _FeedSearchPageState extends State<FeedSearchPage> {
             ),
           ),
           const SizedBox(height: 8),
-          for (final card in state.fame) ...[
-            _FameResultTile(card: card),
-            const Divider(height: 16, color: Color(grey10Color)),
-          ],
+        ],
+        for (final card in state.fame) ...[
+          _FameResultTile(card: card),
+          const Divider(height: 16, color: Color(grey10Color)),
         ],
         for (final post in state.items) ...[
           _ResultTile(post: post),
