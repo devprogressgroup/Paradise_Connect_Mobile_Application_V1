@@ -261,7 +261,11 @@ class _MainLayoutState extends State<MainLayout> {
       final oldUri = _currentUri ?? '';
       _currentUri = newUri;
       _lastPressedAt = null;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      // Ditunda ke setelah frame: hideCurrentSnackBar() mengubah state ScaffoldMessenger,
+      // dan itu tidak boleh terjadi di tengah build (didChangeDependencies dipanggil saat build).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      });
       context.read<AuthBloc>().add(FetchPermissionsEvent());
 
       final wasInSection =

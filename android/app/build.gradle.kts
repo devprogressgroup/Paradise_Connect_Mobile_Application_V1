@@ -90,6 +90,17 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // Build dev yang ukurannya seperti release (minify + shrink) tapi tetap pakai
+        // debug keystore dan applicationId ".staging", jadi bisa ter-install berdampingan
+        // dengan release live tanpa menimpanya. Butuh client Firebase untuk
+        // id.co.progressgroup.connect.staging di google-services.json.
+        create("staging") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".staging"
+            manifestPlaceholders["appName"] = "Paradise Connect Staging"
+            matchingFallbacks += listOf("release")
+        }
     }
 }
 
