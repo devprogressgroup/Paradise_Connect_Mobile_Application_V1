@@ -3,6 +3,10 @@ import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/material.dart';
 
+/// Versi web tidak punya layar penuh terpisah (memakai fullscreen browser di pemutarnya sendiri).
+/// Disediakan supaya halaman yang juga dipakai di mobile tetap bisa dikompilasi di web.
+Future<void> openFeedYoutubeFullscreen(BuildContext context, String videoId) async {}
+
 /// Versi web: iframe YouTube langsung (WebView tidak tersedia di web). Autoplay memakai muted,
 /// yang diizinkan browser. Play/pause lewat postMessage ke YouTube IFrame API.
 class FeedYoutubePlayer extends StatefulWidget {

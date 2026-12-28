@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:progress_group/core/constants/colors.dart';
 import 'package:progress_group/core/network/auth_token_cache.dart';
 import 'package:progress_group/features/marketing-feed/presentation/widgets/feed_cached_image.dart';
@@ -15,7 +17,8 @@ Future<void> openFeedMediaFullscreen(
   required List<FeedMediaEntity> media,
   int initialIndex = 0,
 }) {
-  return Navigator.of(context).push(
+  // rootNavigator: layar penuh menutupi MainLayout (termasuk bottom nav), bukan hanya isi shell.
+  return Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => _FeedMediaFullscreenPage(media: media, initialIndex: initialIndex),
@@ -71,17 +74,50 @@ class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
   late int _page;
   bool _showControls = true;
 
+  /// Orientasi saat ini: true = landscape (default untuk video), false = ikut perangkat.
+  bool _landscape = false;
+
   @override
   void initState() {
     super.initState();
     _page = widget.initialIndex;
     _pageController = PageController(initialPage: widget.initialIndex);
+    _orientForPage(widget.media[_page]);
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    if (!kIsWeb) {
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     super.dispose();
+  }
+
+  /// Video diputar landscape dengan status bar dan navigation bar tersembunyi di HP;
+  /// foto tetap mengikuti orientasi perangkat.
+  void _orientForPage(FeedMediaEntity m) {
+    if (kIsWeb) return;
+    _landscape = m.isVideo;
+    _applyOrientation();
+    SystemChrome.setEnabledSystemUIMode(
+      m.isVideo ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
+  void _applyOrientation() {
+    SystemChrome.setPreferredOrientations(
+      _landscape
+          ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          : DeviceOrientation.values,
+    );
+  }
+
+  /// Tombol rotasi untuk video: pengguna bisa pindah antara landscape dan potret.
+  void _toggleOrientation() {
+    setState(() => _landscape = !_landscape);
+    _applyOrientation();
   }
 
   void _toggleControls() => setState(() => _showControls = !_showControls);
@@ -138,7 +174,12 @@ class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
           PageView.builder(
             controller: _pageController,
             itemCount: media.length,
-            onPageChanged: (i) => setState(() => _page = i),
+            onPageChanged: (i) {
+              setState(() {
+                _page = i;
+                _orientForPage(media[i]);
+              });
+            },
             itemBuilder: (_, i) => _slide(media[i], i == _page),
           ),
           AnimatedOpacity(
@@ -157,6 +198,12 @@ class _FeedMediaFullscreenPageState extends State<_FeedMediaFullscreenPage> {
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                       const Spacer(),
+                      if (!kIsWeb && media[_page].isVideo)
+                        IconButton(
+                          tooltip: _landscape ? 'Tampilan potret' : 'Tampilan landscape',
+                          icon: const Icon(Icons.screen_rotation_rounded, color: Colors.white),
+                          onPressed: _toggleOrientation,
+                        ),
                       if (media.length > 1)
                         Padding(
                           padding: const EdgeInsets.only(right: 12),
