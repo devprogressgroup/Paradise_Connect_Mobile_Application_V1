@@ -938,6 +938,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
     _visitActivityDone = false;
     _contactUpdateDone = false;
 
+
     if (isVisitStatus) {
       final visitImages = await _compressVisitImages();
       if (!mounted) return;
@@ -1140,7 +1141,8 @@ class _ContactAddPageState extends State<ContactAddPage> {
               final needsVisitActivity = widget.args.page == 4 || _isVisitGroup(selectedStatusId);
               final contactId = widget.args.dataContact?.contactId;
               if (_deferredToReserveOrder && contactId != null) {
-                _openReserveOrderAfterUpdate(contactId);
+                // _openReserveOrderAfterUpdate(contactId);
+                // context.pop(0);
               } else if (!needsVisitActivity) {
                 context.pop(0);
               } else {
@@ -1741,7 +1743,7 @@ class _ContactAddPageState extends State<ContactAddPage> {
                     ? _submitVisit(context)
                     : _submitUpdateStatus(context);
               },
-              widget.args.buttonLabel ?? 'Save',
+              isLoading ? 'Menyimpan...' : (widget.args.buttonLabel ?? 'Save'),
             );
           },
         );
