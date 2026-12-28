@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -303,6 +304,12 @@ class _FeedYoutubeWatchPageState extends State<FeedYoutubeWatchPage> {
                   onPressed: () => Navigator.of(context).pop(),
                 ),
                 const Spacer(),
+                if (!kIsWeb)
+                  IconButton(
+                    tooltip: 'Layar penuh',
+                    icon: const Icon(Icons.fullscreen_rounded, color: Colors.white),
+                    onPressed: () => openFeedYoutubeFullscreen(context, widget.videoId),
+                  ),
                 IconButton(
                   tooltip: 'Buka di YouTube',
                   icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
