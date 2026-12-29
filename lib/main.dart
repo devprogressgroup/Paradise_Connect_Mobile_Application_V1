@@ -216,6 +216,8 @@ import 'features/app-menu/data/datasources/app_menu_remote_datasource.dart';
 import 'features/app-menu/domain/repositories/app_menu_repository.dart';
 import 'features/app-menu/domain/usecases/get_app_menu_usecase.dart';
 import 'features/app-menu/presentation/state/app_menu/app_menu_cubit.dart';
+import 'features/playstore-banner/data/datasources/playstore_banner_remote_datasource.dart';
+import 'features/playstore-banner/presentation/state/playstore_banner_cubit.dart';
 import 'features/marketing-feed/domain/usecases/add_feed_comment_usecase.dart';
 import 'features/marketing-feed/domain/usecases/delete_feed_post_usecase.dart';
 import 'features/marketing-feed/domain/usecases/get_feed_comments_usecase.dart';
@@ -1101,6 +1103,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               BlocProvider(
                 create: (_) => AppMenuCubit(
                   getAppMenuUseCase: GetAppMenuUseCase(appMenuRepository),
+                ),
+              ),
+              // Banner Play Store di Home: di-load sekali per sesi (cache ikut _blocKey saat logout).
+              BlocProvider(
+                create: (_) => PlaystoreBannerCubit(
+                  PlaystoreBannerRemoteDataSource(dioClient.dio),
                 ),
               ),
               BlocProvider(

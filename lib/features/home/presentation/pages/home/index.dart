@@ -44,6 +44,7 @@ import '../../../../../core/utils/widget/error_dialog.dart';
 import '../../../../../core/utils/route_observer.dart';
 import '../../../../contact/data/models/dropdown/date_filter.dart';
 import 'package:progress_group/core/services/analytics_service.dart';
+import 'package:progress_group/features/playstore-banner/presentation/widgets/playstore_banner_popup.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -280,6 +281,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                  const PlaystoreBannerPopup(),
                   RepaintBoundary(child: BlocBuilder<ProfileBloc, ProfileState>(
                     builder: (context, state) {
                       if (state is ProfileLoading) {
