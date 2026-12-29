@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:progress_group/core/utils/widget/custom_button.dart';
 import 'package:progress_group/core/utils/widget/custom_snackbar.dart';
+import 'package:progress_group/core/utils/widget/error_dialog.dart';
 import 'package:progress_group/core/utils/helpers/permissions_helper.dart';
 import 'package:progress_group/features/auth/presentation/state/auth/auth_bloc.dart';
 import 'package:progress_group/features/auth/presentation/state/auth/auth_event.dart';
@@ -230,10 +231,11 @@ class _ProfilePageState extends State<ProfilePage> {
           passwordTC.clear();
           confirmPasswordTC.clear();
           setState(() { _selectedPhoto = null; _selectedPhotoBytes = null; });
-          showSnackbar(context, state.message, isError: false);
+          // Pesan hasil dibuat popup (bukan snackbar) supaya teks panjang tetap terbaca.
+          showSuccessDialog(context, state.message);
           context.read<ProfileBloc>().add(GetProfileEvent(forceRefresh: true));
         } else if (state is AuthFailure) {
-          showSnackbar(context, state.error, isError: true);
+          showErrorDialog(context, state.error);
         }
       },
       child: Scaffold(

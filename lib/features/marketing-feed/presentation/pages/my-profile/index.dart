@@ -279,7 +279,15 @@ class _FeedProfilePageState extends State<FeedProfilePage> {
         onReact: (reaction) async {
           final error = await context.read<MyProfileCubit>().react(post.id, reaction);
           if (error != null && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                backgroundColor: Color(grey11Color),
+                content: Text(
+                  error,
+                  style: TextStyle(fontSize: 13, color: Color(grey2Color)),
+                ),
+              ),
+            );
           }
         },
         onComment: () => showFeedCommentSheet(context, post),

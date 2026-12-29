@@ -26,7 +26,13 @@ void showSnackbar(
                 Expanded(child: Text(message)),
               ],
             )
-          : Text(message),
+          // Hijau terang (sukses) butuh teks gelap supaya terbaca; merah & abu-abu tetap teks putih.
+          : Text(
+              message,
+              style: TextStyle(
+                color: isError ? Colors.white : const Color(blackColor),
+              ),
+            ),
       backgroundColor: color,
       duration: duration ?? const Duration(milliseconds: 4000),
     ),
