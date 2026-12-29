@@ -2033,159 +2033,25 @@ class _AttandancePageState extends State<AttandancePage>
     String? serial,
   }) {
     AnalyticsService.logEvent('attendance_view_activity_detail');
-    int selectedIndex = allImages.indexOf(tappedUrl);
-    if (selectedIndex < 0) selectedIndex = 0;
-
-    int loadedThumbCount = 1;
-
-    showDialog(
-      context: context,
-      barrierColor: Color(blackColor).withValues(alpha: 0.54),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            final currentUrl = allImages[selectedIndex];
-            return Dialog(
-              backgroundColor: Color(whiteColor),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(ctx).size.width * 0.85,
-                  maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: DriveImage(
-                              url: currentUrl,
-                              width: double.infinity,
-                              height: 200,
-                              fit: BoxFit.cover,
-                              errorWidget: _buildImageErrorWidget(serial: serial, height: 200),
-                              onTap: () => _showImagePreview(context, allImages, selectedIndex),
-                            ),
-                          ),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: GestureDetector(
-                              onTap: () => _showImagePreview(context, allImages, selectedIndex),
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: Color(blackColor).withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Icon(Icons.fullscreen, color: Color(whiteColor), size: 18),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      if (allImages.length > 1) ...[
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          height: 56,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: allImages.length,
-                            itemBuilder: (_, i) {
-                              if (i >= loadedThumbCount) {
-                                return Container(
-                                  margin: const EdgeInsets.only(right: 8),
-                                  width: 52,
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                    color: Color(greyShade200),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                                );
-                              }
-                              return GestureDetector(
-                                onTap: () => setDialogState(() => selectedIndex = i),
-                                child: Container(
-                                  margin: const EdgeInsets.only(right: 8),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: i == selectedIndex ? Color(primaryColor) : Color(transparentColor),
-                                      width: 2,
-                                    ),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: DriveImage(
-                                      url: allImages[i],
-                                      width: 52,
-                                      height: 52,
-                                      fit: BoxFit.cover,
-                                      errorWidget: _buildImageErrorWidget(serial: serial, height: 52),
-                                      onLoad: () {
-                                        if (i != loadedThumbCount - 1) return;
-                                        if (loadedThumbCount >= allImages.length) return;
-                                        setDialogState(() => loadedThumbCount++);
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-
-                      const SizedBox(height: 14),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (type != null)
-                                _buildInfoRow(Icons.local_activity, type, Color(primaryColor)),
-                              const SizedBox(height: 6),
-                              _buildInfoRow(Icons.access_time_filled, () { final d = DateTime.tryParse(datetime ?? ''); return d != null ? DateHelper.formatTime(d) : (datetime ?? '-'); }(), Color(greenPercentColor)),
-                              const SizedBox(height: 6),
-                              _buildInfoRow(Icons.calendar_today, () { final d = DateTime.tryParse(datetime ?? ''); return d != null ? DateHelper.formatDate(d) : (datetime ?? '-'); }(), Color(primaryColor)),
-                              if (location != null && location.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                _buildInfoRow(Icons.map, location, Color(primaryColor)),
-                              ],
-                              if (contactName != null && contactName.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                _buildInfoRow(Icons.person, contactName, Color(primaryColor)),
-                              ],
-                              if (note != null && note.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                _buildInfoRow(Icons.notes, note, Color(primaryColor)),
-                              ],
-                              const SizedBox(height: 8),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    final initialIndex = allImages.indexOf(tappedUrl);
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _ActivityDetailPage(
+          images: allImages,
+          initialIndex: initialIndex < 0 ? 0 : initialIndex,
+          datetime: datetime,
+          location: location,
+          note: note,
+          contactName: contactName,
+          type: type,
+          errorBuilder: (height) => _buildImageErrorWidget(serial: serial, height: height),
+          onPreview: (index) => _showImagePreview(context, allImages, index),
+        ),
+      ),
     );
   }
+
 
   Widget _buildWeeklyAttendanceCard(List<AttendanceEntity> items) {
     final name = items.first.fullName ?? '';
@@ -2763,21 +2629,34 @@ class _AttandancePageState extends State<AttandancePage>
         ? (flag == 1 ? images.last : images.first)
         : null;
 
-    showDialog(
-      context: context,
-      barrierColor: Color(blackColor).withValues(alpha: 0.54),
-      builder: (context) {
-        return Dialog(
+    // Detail absensi dibuka fullscreen (seperti Feeds), bukan dialog kecil.
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) => Scaffold(
           backgroundColor: Color(whiteColor),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+          appBar: AppBar(
+            backgroundColor: Color(whiteColor),
+            elevation: 0,
+            leading: IconButton(
+              tooltip: 'Tutup',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            title: Text(
+              'Detail Absensi',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Color(grey2Color),
+              ),
+            ),
           ),
-          child: SizedBox(
-            width: MediaQuery.of(context).size.width * 0.7,
-            child: Padding(
+          body: SafeArea(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Stack(
                     children: [
@@ -2787,7 +2666,7 @@ class _AttandancePageState extends State<AttandancePage>
                             ? DriveImage(
                                 url: displayImage,
                                 width: double.infinity,
-                                height: 180,
+                                height: MediaQuery.of(context).size.height * 0.4,
                                 fit: BoxFit.cover,
                                 errorWidget: _buildImageErrorWidget(serial: serial),
                                 onTap: () => _showImagePreview(context, images!, flag == 1 ? images.length - 1 : 0),
@@ -2851,8 +2730,8 @@ class _AttandancePageState extends State<AttandancePage>
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -2873,6 +2752,235 @@ class _AttandancePageState extends State<AttandancePage>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Detail aktivitas: foto langsung tampil penuh (bisa di-zoom), info di panel putih bawah.
+class _ActivityDetailPage extends StatefulWidget {
+  final List<String> images;
+  final int initialIndex;
+  final String? datetime;
+  final String? location;
+  final String? note;
+  final String? contactName;
+  final String? type;
+  final Widget Function(double height) errorBuilder;
+  final void Function(int index) onPreview;
+
+  const _ActivityDetailPage({
+    required this.images,
+    required this.initialIndex,
+    this.datetime,
+    this.location,
+    this.note,
+    this.contactName,
+    this.type,
+    required this.errorBuilder,
+    required this.onPreview,
+  });
+
+  @override
+  State<_ActivityDetailPage> createState() => _ActivityDetailPageState();
+}
+
+class _ActivityDetailPageState extends State<_ActivityDetailPage> {
+  late int _selected = widget.initialIndex;
+
+  Widget _infoRow(IconData icon, String text, Color color) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Color(grey11Color),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: Color(whiteColor),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color, size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 14.5,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+                color: Color(grey2Color),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final images = widget.images;
+    final screen = MediaQuery.of(context).size;
+    final parsed = DateTime.tryParse(widget.datetime ?? '');
+    final timeText = parsed != null ? DateHelper.formatTime(parsed) : (widget.datetime ?? '-');
+    final dateText = parsed != null ? DateHelper.formatDate(parsed) : '-';
+    final location = widget.location;
+    final contactName = widget.contactName;
+    final note = widget.note;
+
+    return Scaffold(
+      backgroundColor: Color(whiteColor),
+      body: Column(
+        children: [
+          // Foto mengisi area atas: muat penuh, bisa di-zoom, tap untuk preview.
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                images.isEmpty
+                    ? Center(child: widget.errorBuilder(200))
+                    : LayoutBuilder(
+                        builder: (context, constraints) => InteractiveViewer(
+                          minScale: 1,
+                          maxScale: 4,
+                          child: DriveImage(
+                            url: images[_selected],
+                            width: constraints.maxWidth,
+                            height: constraints.maxHeight,
+                            fit: BoxFit.contain,
+                            errorWidget: widget.errorBuilder(constraints.maxHeight),
+                            onTap: () => widget.onPreview(_selected),
+                          ),
+                        ),
+                      ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      child: Row(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Material(
+                              color: Colors.black45,
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                tooltip: 'Tutup',
+                                icon: const Icon(Icons.close_rounded, color: Colors.white),
+                                onPressed: () => Navigator.of(context).pop(),
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (images.length > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 12),
+                              child: Text(
+                                '${_selected + 1}/${images.length}',
+                                style: TextStyle(
+                                  color: Color(grey2Color),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Panel info putih dengan sudut atas membulat.
+          Container(
+            width: double.infinity,
+            constraints: BoxConstraints(maxHeight: screen.height * 0.45),
+            decoration: BoxDecoration(
+              color: Color(whiteColor),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.type != null && widget.type!.isNotEmpty)
+                      Text(
+                        widget.type!,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Color(primaryColor),
+                        ),
+                      ),
+                    if (images.length > 1) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 56,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: images.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (_, i) => GestureDetector(
+                            onTap: () => setState(() => _selected = i),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: i == _selected ? Color(primaryColor) : Color(transparentColor),
+                                  width: 2,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: DriveImage(
+                                  url: images[i],
+                                  width: 52,
+                                  height: 52,
+                                  fit: BoxFit.cover,
+                                  errorWidget: widget.errorBuilder(52),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    _infoRow(Icons.access_time_filled, timeText, Color(primaryColor)),
+                    const SizedBox(height: 10),
+                    _infoRow(Icons.calendar_today, dateText, Color(primaryColor)),
+                    if (location != null && location.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _infoRow(Icons.map, location, Color(primaryColor)),
+                    ],
+                    if (contactName != null && contactName.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _infoRow(Icons.person, contactName, Color(primaryColor)),
+                    ],
+                    if (note != null && note.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _infoRow(Icons.notes, note, Color(primaryColor)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
